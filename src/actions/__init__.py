@@ -23,3 +23,4 @@ from . import get_fileinstances
 from . import update_fileinstance
 from . import update_computer
 from . import list_policies
+from . import make_request

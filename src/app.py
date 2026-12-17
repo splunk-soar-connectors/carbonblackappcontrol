@@ -19,7 +19,9 @@ from soar_sdk.asset import AssetField, BaseAsset, FieldCategory
 class Asset(BaseAsset):
     base_url: str = AssetField(required=True, description="Device URL, e.g. https://mycb.enterprise.com", category=FieldCategory.CONNECTIVITY)
     api_token: str = AssetField(required=True, description="API Token", sensitive=True, category=FieldCategory.CONNECTIVITY)
-    verify_server_cert: bool = AssetField(default=False, description="Verify server certificate", category=FieldCategory.CONNECTIVITY)
+    verify_server_cert: bool = AssetField(
+        required=False, default=False, description="Verify server certificate", category=FieldCategory.CONNECTIVITY
+    )
 
 
 app = App(

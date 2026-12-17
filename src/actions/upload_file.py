@@ -96,6 +96,6 @@ Summary = make_output_model("UploadFileSummary", SUMMARY_FIELDS)
     summary_type=Summary,
     render_as="table",
 )
-def upload_file(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+def upload_file(params: Params, soar: SOARClient, asset: Asset):
     """Upload a file to a computer"""
     return execute_action("upload_file", params, soar, asset, Output, Summary)

@@ -95,6 +95,7 @@ SUMMARY_FIELDS = [
         "example_values": ["success", "failed"],
     },
     {"field_name": "num_policies", "alias": "num_policies", "data_type": "numeric", "example_values": [10]},
+    {"field_name": "total", "alias": "total", "data_type": "numeric", "example_values": [10]},
 ]
 
 Params = make_params_model("ListPoliciesParams", PARAM_FIELDS)
@@ -105,7 +106,7 @@ Summary = make_output_model("ListPoliciesSummary", SUMMARY_FIELDS)
 @app.action(
     identifier="list_policies",
     description="List the policies",
-    verbose="This action requires the following permissions: <ul><li>View policies</li></ul><p>When <b>limit</b> is set to '0' or not set then all the policies will be returned. If set to '-1' then only the result count will be returned, without actual results.</p>",
+    verbose="This action requires the following permissions: <ul><li>View policies</li></ul><p>Omit <b>limit</b> to use the server default, use '0' to request all policies, or use '-1' to return only the count.</p>",
     action_type="investigate",
     read_only=True,
     params_class=Params,
