@@ -331,6 +331,44 @@ def test_generic_request_uses_asset_origin_and_returns_vendor_status(run_action)
     assert options[0]["timeout"] == 7
 
 
+def test_generic_request_merges_endpoint_and_action_query_parameters(run_action):
+    result, requests, _ = run_action(
+        "make_request",
+        {
+            "endpoint": "fileInstance?q=computerId%3A1&limit=1",
+            "http_method": "GET",
+            "query_parameters": '{"q":"fileCatalogId:2","offset":0}',
+        },
+        [httpx.Response(200, json=[{"id": 3}])],
+    )
+
+    assert result.get_status()
+    assert result.get_data() == [{"status_code": 200, "response_body": '[{"id":3}]'}]
+    assert requests[0].url.path == "/api/bit9platform/v1/fileInstance"
+    assert requests[0].url.params.get_list("q") == ["computerId:1", "fileCatalogId:2"]
+    assert requests[0].url.params["limit"] == "1"
+    assert requests[0].url.params["offset"] == "0"
+
+
+@pytest.mark.parametrize(
+    ("headers", "body"),
+    [(None, '[{"id": 2}]'), ('{"content-type":"application/x-www-form-urlencoded"}', "name=example&value=two%20words")],
+)
+def test_generic_request_passes_json_arrays_and_non_json_bodies(run_action, headers, body):
+    result, requests, _ = run_action(
+        "make_request",
+        {"endpoint": "example.v2", "http_method": "PATCH", "body": body, "headers": headers},
+        [httpx.Response(202, text="accepted")],
+    )
+
+    assert result.get_data() == [{"status_code": 202, "response_body": "accepted"}]
+    assert requests[0].method == "PATCH"
+    assert requests[0].url.path == "/api/bit9platform/v1/example.v2"
+    expected_content_type = json.loads(headers)["content-type"] if headers else "application/json"
+    assert requests[0].headers["Content-Type"] == expected_content_type
+    assert requests[0].content == body.encode()
+
+
 @pytest.mark.parametrize(
     "overrides",
     [
@@ -338,9 +376,11 @@ def test_generic_request_uses_asset_origin_and_returns_vendor_status(run_action)
         {"endpoint": "//other.example"},
         {"endpoint": "fileCatalog/../admin"},
         {"endpoint": "fileCatalog/%2e%2e/admin"},
+        {"endpoint": "fileCatalog?limit=1#fragment"},
         {"headers": '{"Host":"other.example"}'},
         {"headers": '{"x-auth-token":"override"}'},
         {"headers": '{"X-Example":"line\\nnewline"}'},
+        {"body": "not-json"},
         {"timeout": 0},
     ],
 )

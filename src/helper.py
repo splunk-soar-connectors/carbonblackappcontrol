@@ -42,9 +42,10 @@ def request_response(  # noqa: PLR0913
     endpoint: str,
     *,
     method: str = "GET",
-    params: str | dict[str, Any] | None = None,
+    params: str | dict[str, Any] | httpx.QueryParams | None = None,
     data: Any = None,
-    headers: dict[str, str] | None = None,
+    content: str | None = None,
+    headers: httpx.Headers | None = None,
     timeout: int = DEFAULT_TIMEOUT,
     verify: bool | None = None,
 ) -> httpx.Response:
@@ -73,7 +74,7 @@ def request_response(  # noqa: PLR0913
             follow_redirects=True,
             event_hooks={"request": [check_origin]},
         ) as client:
-            return client.request(method, url, params=params, json=data, headers=request_headers)
+            return client.request(method, url, params=params, json=data, content=content, headers=request_headers)
     except httpx.TimeoutException as exc:
         raise ActionFailure("The App Control request timed out") from exc
     except (httpx.HTTPError, httpx.InvalidURL) as exc:

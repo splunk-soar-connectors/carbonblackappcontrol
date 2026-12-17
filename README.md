@@ -16,7 +16,7 @@ For count-only `list files` calls (`limit=-1`), read `action_result.summary.tota
 
 For `block hash` and `unblock hash`, the custom view reads `action_result.data.*.view_hash` and `action_result.data.*.view_message`. On a successful write with an empty API response, the connector returns a row with only those fields. Use the action status to check whether the write succeeded.
 
-The `make request` action uses the asset's server and token. Enter a path relative to the App Control API, such as `computer/42`. Put filters in the separate query parameter field. Inspect `action_result.data.*.status_code` for the vendor's HTTP outcome.
+The `make request` action uses the asset's server and token for any endpoint under `/api/bit9platform/v1`. Enter a relative path such as `computer/42` or `policy?limit=1`. You can also pass filters as a JSON object or query string in the `query_parameters` field. Request bodies default to JSON. For other formats, set `Content-Type` in the `headers` field. The vendor's HTTP status and response text are available in `action_result.data.*.status_code` and `action_result.data.*.response_body`.
 
 ### Configuration variables
 
@@ -801,10 +801,10 @@ Read only: **False**
 PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **http_method** | required | HTTP method to use | string | |
-**endpoint** | required | Path relative to /api/bit9platform/v1, for example fileCatalog or computer/42 | string | |
+**endpoint** | required | Path relative to /api/bit9platform/v1, for example computer/42 or policy?limit=1 | string | |
 **headers** | optional | Optional JSON object of HTTP headers. Routing and authentication headers are set by the connector. | string | |
 **query_parameters** | optional | Optional JSON object or URL query string, for example limit=10&offset=0 | string | |
-**body** | optional | Optional JSON object to send as the request body | string | |
+**body** | optional | Optional request body. Defaults to JSON. Set Content-Type in headers to send another format. | string | |
 **timeout** | optional | Request timeout in seconds. Omit to use the connector's default. | numeric | |
 **verify_ssl** | optional | TLS certificate verification. The asset setting takes precedence when verification is enabled. | boolean | |
 
