@@ -11,6 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from http import HTTPStatus
+
 from soar_sdk.abstract import SOARClient
 from soar_sdk.action_results import OutputField, PermissiveActionOutput
 from soar_sdk.exceptions import ActionFailure
@@ -57,11 +59,14 @@ def get_file(params: GetFileParams, soar: SOARClient, asset: Asset) -> list[GetF
     if not isinstance(info, dict) or not info.get("fileName"):
         raise ActionFailure("File metadata did not include a file name")
 
-    content = make_request(asset, endpoint, params={"downloadFile": True}, download=True)
+    download = make_request(asset, endpoint, params={"downloadFile": True}, raw_response=True)
+    media_type = download.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if download.status_code != HTTPStatus.OK or media_type not in {"application/octet-stream", "application/zip"}:
+        raise ActionFailure("App Control did not return a complete binary file for download")
     file_name = info["fileName"]
     vault_id = soar.vault.create_attachment(
         container_id=soar.get_executing_container_id(),
-        file_content=content,
+        file_content=download.content,
         file_name=file_name,
     )
     soar.set_message(f"Successfully added file to vault. Vault ID: {vault_id}")

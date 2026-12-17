@@ -87,7 +87,7 @@ def make_request(  # noqa: PLR0913
     method: str = "GET",
     params: dict[str, Any] | None = None,
     data: Any = None,
-    download: bool = False,
+    raw_response: bool = False,
 ) -> Any:
     """Call the Carbon Black App Control API and parse the response."""
     response = request_response(asset, endpoint, method=method, params=params, data=data)
@@ -98,8 +98,9 @@ def make_request(  # noqa: PLR0913
             detail += ". Please verify the user has been configured with the required permissions as mentioned in the action documentation."
         raise ActionFailure(f"API failed, Status code: {response.status_code}, Detail: {detail}")
 
-    if download:
-        return response.content
+    if raw_response:
+        return response
+
     content_type = response.headers.get("content-type", "")
     if "application/json" in content_type and response.content:
         try:

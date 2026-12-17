@@ -236,17 +236,47 @@ def test_empty_put_does_not_return_the_request_as_data(run_action, identifier, p
     assert expected_update.items() <= json.loads(requests[-1].content).items()
 
 
-def test_get_file_preserves_binary_and_vault_result(run_action):
+@pytest.mark.parametrize("content_type", ["application/octet-stream", "Application/Zip; name=file.zip"])
+def test_get_file_preserves_binary_and_vault_result(run_action, content_type):
     result, requests, _ = run_action(
         "get_file",
         {"file_id": 3},
-        [httpx.Response(200, json={"fileName": "file.bin"}), httpx.Response(200, content=b"\x00\xff")],
+        [
+            httpx.Response(200, json={"fileName": "file.bin"}),
+            httpx.Response(200, headers={"Content-Type": content_type}, content=b"\x00\xff"),
+        ],
     )
 
     assert result.get_status()
     assert result.get_data() == [{"file_name": "file.bin", "vault_id": "vault-id"}]
     assert requests[-1].url.params["downloadFile"] == "true"
     run_action.vault.assert_called_once_with(container_id=17, file_content=b"\x00\xff", file_name="file.bin")
+
+
+@pytest.mark.parametrize(
+    ("status_code", "content_type", "body"),
+    [
+        (200, "text/html", b"<html>Authentication required</html>"),
+        (200, "application/json", b'{"message":"Upload not ready"}'),
+        (204, "application/octet-stream", b""),
+        (206, "application/octet-stream", b"partial"),
+    ],
+)
+def test_get_file_rejects_responses_that_are_not_a_complete_download(run_action, status_code, content_type, body):
+    result, _, _ = run_action(
+        "get_file",
+        {"file_id": 3},
+        [
+            httpx.Response(200, json={"fileName": "file.bin"}),
+            httpx.Response(status_code, headers={"Content-Type": content_type}, content=body),
+        ],
+    )
+
+    assert not result.get_status()
+    assert result.get_param()["file_id"] == 3
+    assert "complete binary file" in result.get_message()
+    assert result.get_data() == []
+    run_action.vault.assert_not_called()
 
 
 def test_hunt_file_retains_raw_values_and_skips_missing_id(run_action):
