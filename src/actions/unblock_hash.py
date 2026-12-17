@@ -12,74 +12,54 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.exceptions import ActionFailure
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..consts import ADDED_BY_PHANTOM, FILE_RULE_ENDPOINT, FILE_STATE_BANNED, UNBLOCK_STATE_MAP
+from ..helper import get_rules_for_hash, make_request, preserve_action_failure, response_rows
 from ..views import hash_view
 
-PARAM_FIELDS = [
-    {
-        "field_name": "hash",
-        "alias": "hash",
-        "data_type": "string",
-        "description": "File Hash to unblock",
-        "required": True,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": ["hash", "sha256", "sha1", "md5"],
-    },
-    {
-        "field_name": "file_state",
-        "alias": "file_state",
-        "data_type": "string",
-        "description": "File state to set",
-        "required": False,
-        "primary": False,
-        "default": "unapproved",
-        "value_list": ["unapproved", "approved"],
-        "contains": None,
-    },
-]
-OUTPUT_FIELDS = [
-    {"field_name": "clversion", "alias": "clVersion", "data_type": "numeric"},
-    {"field_name": "createdby", "alias": "createdBy", "data_type": "string"},
-    {"field_name": "createdbyuserid", "alias": "createdByUserId", "data_type": "numeric"},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string"},
-    {"field_name": "datemodified", "alias": "dateModified", "data_type": "string"},
-    {"field_name": "description", "alias": "description", "data_type": "string"},
-    {"field_name": "filecatalogid", "alias": "fileCatalogId", "data_type": "numeric"},
-    {"field_name": "filename", "alias": "fileName", "data_type": "string"},
-    {"field_name": "fileruletype", "alias": "fileRuleType", "data_type": "string", "example_values": ["Unapproved"]},
-    {"field_name": "filestate", "alias": "fileState", "data_type": "numeric"},
-    {"field_name": "forceinstaller", "alias": "forceInstaller", "data_type": "boolean"},
-    {"field_name": "forcenotinstaller", "alias": "forceNotInstaller", "data_type": "boolean"},
-    {"field_name": "hash", "alias": "hash", "data_type": "string"},
-    {"field_name": "id", "alias": "id", "data_type": "numeric"},
-    {"field_name": "idunique", "alias": "idUnique", "data_type": "string", "example_values": ["502b2e2d-570f-4917-acc8-8f7083edfe66"]},
-    {"field_name": "lazyapproval", "alias": "lazyApproval", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "modifiedby", "alias": "modifiedBy", "data_type": "string"},
-    {"field_name": "modifiedbyuserid", "alias": "modifiedByUserId", "data_type": "numeric"},
-    {"field_name": "name", "alias": "name", "data_type": "string"},
-    {"field_name": "origidunique", "alias": "origIdUnique", "data_type": "string"},
-    {"field_name": "platformflags", "alias": "platformFlags", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "policyids", "alias": "policyIds", "data_type": "string"},
-    {"field_name": "reportonly", "alias": "reportOnly", "data_type": "boolean"},
-    {"field_name": "reputationapprovalsenabled", "alias": "reputationApprovalsEnabled", "data_type": "boolean"},
-    {"field_name": "sourceid", "alias": "sourceId", "data_type": "numeric"},
-    {"field_name": "sourcetype", "alias": "sourceType", "data_type": "numeric"},
-    {"field_name": "unifiedflag", "alias": "unifiedFlag", "data_type": "string"},
-    {"field_name": "unifiedsource", "alias": "unifiedSource", "data_type": "string"},
-    {"field_name": "version", "alias": "version", "data_type": "numeric", "example_values": [184467]},
-    {"field_name": "visible", "alias": "visible", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "view_hash", "alias": "view_hash", "data_type": "string"},
-    {"field_name": "view_message", "alias": "view_message", "data_type": "string"},
-]
-SUMMARY_FIELDS = []
 
-Params = make_params_model("UnblockHashParams", PARAM_FIELDS)
-Output = make_output_model("UnblockHashOutput", OUTPUT_FIELDS)
-Summary = None
+class UnblockHashParams(Params):
+    hash: str = Param(description="File Hash to unblock", required=True, primary=True, cef_types=["hash", "sha256", "sha1", "md5"])
+    file_state: str = Param(description="File state to set", required=False, default="unapproved", value_list=["unapproved", "approved"])
+
+
+class UnblockHashOutput(PermissiveActionOutput):
+    clversion: int | None = OutputField(alias="clVersion")
+    createdby: str | None = OutputField(alias="createdBy")
+    createdbyuserid: int | None = OutputField(alias="createdByUserId")
+    datecreated: str | None = OutputField(alias="dateCreated")
+    datemodified: str | None = OutputField(alias="dateModified")
+    description: str | None = None
+    filecatalogid: int | None = OutputField(alias="fileCatalogId")
+    filename: str | None = OutputField(alias="fileName")
+    fileruletype: str | None = OutputField(alias="fileRuleType", example_values=["Unapproved"])
+    filestate: int | None = OutputField(alias="fileState")
+    forceinstaller: bool | None = OutputField(alias="forceInstaller")
+    forcenotinstaller: bool | None = OutputField(alias="forceNotInstaller")
+    hash: str | None = None
+    id: int | None = None
+    idunique: str | None = OutputField(alias="idUnique", example_values=["502b2e2d-570f-4917-acc8-8f7083edfe66"])
+    lazyapproval: bool | None = OutputField(alias="lazyApproval", example_values=[True, False])
+    modifiedby: str | None = OutputField(alias="modifiedBy")
+    modifiedbyuserid: int | None = OutputField(alias="modifiedByUserId")
+    name: str | None = None
+    origidunique: str | None = OutputField(alias="origIdUnique")
+    platformflags: int | None = OutputField(alias="platformFlags", example_values=[0])
+    policyids: str | None = OutputField(alias="policyIds")
+    reportonly: bool | None = OutputField(alias="reportOnly")
+    reputationapprovalsenabled: bool | None = OutputField(alias="reputationApprovalsEnabled")
+    sourceid: int | None = OutputField(alias="sourceId")
+    sourcetype: int | None = OutputField(alias="sourceType")
+    unifiedflag: str | None = OutputField(alias="unifiedFlag")
+    unifiedsource: str | None = OutputField(alias="unifiedSource")
+    version: int | None = OutputField(example_values=[184467])
+    visible: bool | None = OutputField(example_values=[True, False])
+    view_hash: str | None = None
+    view_message: str | None = None
 
 
 @app.action(
@@ -89,10 +69,41 @@ Summary = None
     verbose="This action requires the following permissions: <ul><li>View files</li><li>Manage files</li></ul>Sets the global state of the hash to either <b>approved</b> or <b>unapproved</b> by updating the file rule. If the action does not find a rule for the hash, it will return an error. If the hash rule found by the action does not contain a description containing the connector's legacy ownership marker, it will return an error status without changing the state of the rule. The marker is shared by installations of this connector.",
     action_type="correct",
     read_only=False,
-    params_class=Params,
-    output_class=Output,
+    params_class=UnblockHashParams,
+    output_class=UnblockHashOutput,
     view_handler=hash_view,
 )
-def unblock_hash(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure(show_hash=True)
+def unblock_hash(params: UnblockHashParams, soar: SOARClient, asset: Asset) -> list[UnblockHashOutput]:
     """Unblocks a particular hash"""
-    return execute_action("_unblock_hash", params, soar, asset, Output, Summary)
+    file_hash = params.hash
+    rules, catalog = get_rules_for_hash(asset, file_hash)
+    if not rules:
+        raise ActionFailure("No matching rules for the hash were found.")
+    if len(rules) > 1:
+        raise ActionFailure("More than one rule matched for the hash. This is treated as an Error.")
+    rule = dict(rules[0])
+    description = rule.get("description")
+    if not description:
+        raise ActionFailure("Did not find a rule with Phantom tagged description to unblock")
+    if ADDED_BY_PHANTOM.lower() not in description.lower():
+        raise ActionFailure("The rule for the given hash was not created by Phantom, cannot unblock the hash.")
+    file_state = rule.get("fileState", FILE_STATE_BANNED)
+    try:
+        unblock_state = UNBLOCK_STATE_MAP[params.file_state]
+    except KeyError as exc:
+        raise ActionFailure("Invalid file state provided") from exc
+    if str(file_state) == unblock_state:
+        records = [rule]
+        message = "State of file same as required"
+    else:
+        if catalog and rule.get("fileCatalogId", 0) == 0:
+            rule["fileCatalogId"] = catalog.get("id")
+        rule.setdefault("fileCatalogId", 0)
+        rule.update({"hash": file_hash, "policyIds": 0, "description": description, "fileState": unblock_state})
+        response = make_request(asset, FILE_RULE_ENDPOINT, method="POST", data=rule)
+        records = response_rows(response)
+        message = "Updated rule successfully"
+
+    soar.set_message(message)
+    return [UnblockHashOutput(**{**record, "view_hash": file_hash, "view_message": message}) for record in (records or [{}])]

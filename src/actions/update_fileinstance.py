@@ -12,77 +12,39 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.exceptions import ActionFailure
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..consts import FILE_INSTANCE_ENDPOINT, LOCAL_STATE_UNAPPROVED, UNBLOCK_LOCAL_STATE_MAP
+from ..helper import make_request, preserve_action_failure, response_rows, validate_integer
 
-PARAM_FIELDS = [
-    {
-        "field_name": "instance_id",
-        "alias": "instance_id",
-        "data_type": "numeric",
-        "description": "File Instance Id",
-        "required": True,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": None,
-    },
-    {
-        "field_name": "local_state",
-        "alias": "local_state",
-        "data_type": "string",
-        "description": "Local state to set",
-        "required": True,
-        "primary": False,
-        "default": None,
-        "value_list": ["unapproved", "approved"],
-        "contains": None,
-    },
-]
-OUTPUT_FIELDS = [
-    {"field_name": "id", "alias": "id", "data_type": "numeric", "contains": ["carbon black fileinstance id"], "column_name": "File Instance ID"},
-    {
-        "field_name": "filecatalogid",
-        "alias": "fileCatalogId",
-        "data_type": "numeric",
-        "contains": ["carbon black filecatalog id"],
-        "column_name": "File Catalog ID",
-    },
-    {
-        "field_name": "computerid",
-        "alias": "computerId",
-        "data_type": "numeric",
-        "contains": ["carbon black computer id"],
-        "column_name": "Computer ID",
-    },
-    {"field_name": "filename", "alias": "fileName", "data_type": "string", "column_name": "File Name"},
-    {
-        "field_name": "sdk_status_column",
-        "alias": "sdk_status_column",
-        "data_type": "string",
-        "column_name": "Status",
-        "example_values": ["success", "failed"],
-    },
-    {"field_name": "certificateid", "alias": "certificateId", "data_type": "numeric", "example_values": [153]},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string", "example_values": ["2016-06-24T22:04:17Z"]},
-    {"field_name": "detachedcertificateid", "alias": "detachedCertificateId", "data_type": "string"},
-    {"field_name": "detachedpublisherid", "alias": "detachedPublisherId", "data_type": "string"},
-    {"field_name": "detailedlocalstate", "alias": "detailedLocalState", "data_type": "numeric", "example_values": [4]},
-    {"field_name": "executed", "alias": "executed", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "fileinstancegroupid", "alias": "fileInstanceGroupId", "data_type": "numeric", "example_values": [31]},
-    {"field_name": "initialized", "alias": "initialized", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "localstate", "alias": "localState", "data_type": "numeric"},
-    {"field_name": "pathname", "alias": "pathName", "data_type": "string"},
-    {"field_name": "policyid", "alias": "policyId", "data_type": "numeric", "example_values": [5]},
-    {"field_name": "toplevel", "alias": "topLevel", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "unifiedsource", "alias": "unifiedSource", "data_type": "string"},
-]
-SUMMARY_FIELDS = []
 
-Params = make_params_model("UpdateFileinstanceParams", PARAM_FIELDS)
-Output = make_output_model("UpdateFileinstanceOutput", OUTPUT_FIELDS)
-Summary = None
+class UpdateFileinstanceParams(Params):
+    instance_id: int = Param(description="File Instance Id", required=True, primary=True)
+    local_state: str = Param(description="Local state to set", required=True, value_list=["unapproved", "approved"])
+
+
+class UpdateFileinstanceOutput(PermissiveActionOutput):
+    id: int | None = OutputField(cef_types=["carbon black fileinstance id"], column_name="File Instance ID")
+    filecatalogid: int | None = OutputField(alias="fileCatalogId", cef_types=["carbon black filecatalog id"], column_name="File Catalog ID")
+    computerid: int | None = OutputField(alias="computerId", cef_types=["carbon black computer id"], column_name="Computer ID")
+    filename: str | None = OutputField(alias="fileName", column_name="File Name")
+    sdk_status_column: str | None = OutputField(example_values=["success", "failed"], column_name="Status")
+    certificateid: int | None = OutputField(alias="certificateId", example_values=[153])
+    datecreated: str | None = OutputField(alias="dateCreated", example_values=["2016-06-24T22:04:17Z"])
+    detachedcertificateid: str | None = OutputField(alias="detachedCertificateId")
+    detachedpublisherid: str | None = OutputField(alias="detachedPublisherId")
+    detailedlocalstate: int | None = OutputField(alias="detailedLocalState", example_values=[4])
+    executed: bool | None = OutputField(example_values=[True, False])
+    fileinstancegroupid: int | None = OutputField(alias="fileInstanceGroupId", example_values=[31])
+    initialized: bool | None = OutputField(example_values=[True, False])
+    localstate: int | None = OutputField(alias="localState")
+    pathname: str | None = OutputField(alias="pathName")
+    policyid: int | None = OutputField(alias="policyId", example_values=[5])
+    toplevel: bool | None = OutputField(alias="topLevel", example_values=[True, False])
+    unifiedsource: str | None = OutputField(alias="unifiedSource")
 
 
 @app.action(
@@ -92,10 +54,32 @@ Summary = None
     verbose="This action requires the following permission:<ul><li>View files</li><li>Change local state</li></ul><p>Note that changed local state might not be reflected in the object immediately, but only after agent reports new state.</p>",
     action_type="generic",
     read_only=False,
-    params_class=Params,
-    output_class=Output,
+    params_class=UpdateFileinstanceParams,
+    output_class=UpdateFileinstanceOutput,
     render_as="table",
 )
-def update_fileinstance(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure()
+def update_fileinstance(params: UpdateFileinstanceParams, soar: SOARClient, asset: Asset) -> list[UpdateFileinstanceOutput]:
     """Change local file instance state"""
-    return execute_action("update_fileinstance", params, soar, asset, Output, Summary)
+    instance_id = validate_integer(params.instance_id, "FileInstance ID")
+    if params.local_state not in UNBLOCK_LOCAL_STATE_MAP:
+        raise ActionFailure("Invalid local state provided")
+    endpoint = f"{FILE_INSTANCE_ENDPOINT}/{instance_id}"
+    instances = response_rows(make_request(asset, endpoint))
+    if not instances or not instances[0]:
+        raise ActionFailure("No matching instance for the ID was found")
+    if len(instances) > 1:
+        raise ActionFailure("More than one file instance matched for the ID")
+    instance = instances[0]
+    state = UNBLOCK_LOCAL_STATE_MAP[params.local_state]
+    if str(instance.get("localState", LOCAL_STATE_UNAPPROVED)) != state:
+        instance["localState"] = state
+        response = make_request(asset, endpoint, method="PUT", data=instance)
+        records = response_rows(response)
+        message = "Local state of file instance updated successfully"
+    else:
+        message = "Local state of file instance same as required"
+        records = [instance]
+
+    soar.set_message(message)
+    return [UpdateFileinstanceOutput(**{**record, "sdk_status_column": "success"}) for record in records]

@@ -12,173 +12,104 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.exceptions import ActionFailure
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..consts import COMPUTER_OBJECT_ENDPOINT, POLICY_OBJECT_ENDPOINT
+from ..helper import make_request, preserve_action_failure, response_rows, validate_integer
 
-PARAM_FIELDS = [
-    {
-        "field_name": "computer_id",
-        "alias": "computer_id",
-        "data_type": "numeric",
-        "description": "Computer Object Id",
-        "required": True,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": ["carbon black computer id"],
-    },
-    {
-        "field_name": "prioritized",
-        "alias": "prioritized",
-        "data_type": "boolean",
-        "description": "Priority of computer",
-        "required": False,
-        "primary": False,
-        "default": None,
-        "value_list": None,
-        "contains": None,
-    },
-    {
-        "field_name": "description",
-        "alias": "description",
-        "data_type": "string",
-        "description": "Description about computer",
-        "required": False,
-        "primary": False,
-        "default": None,
-        "value_list": None,
-        "contains": None,
-    },
-    {
-        "field_name": "computer_tag",
-        "alias": "computer_tag",
-        "data_type": "string",
-        "description": "Tags for computer",
-        "required": False,
-        "primary": False,
-        "default": None,
-        "value_list": None,
-        "contains": None,
-    },
-    {
-        "field_name": "policy_id",
-        "alias": "policy_id",
-        "data_type": "string",
-        "description": "New Id of policy for this computer",
-        "required": False,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": ["carbon black policy id"],
-    },
-]
-OUTPUT_FIELDS = [
-    {"field_name": "id", "alias": "id", "data_type": "numeric", "contains": ["carbon black computer id"], "column_name": "COMPUTER ID"},
-    {"field_name": "name", "alias": "name", "data_type": "string", "column_name": "Computer Name"},
-    {"field_name": "prioritized", "alias": "prioritized", "data_type": "boolean", "column_name": "Prioritized"},
-    {"field_name": "description", "alias": "description", "data_type": "string", "column_name": "Description"},
-    {"field_name": "enforcementlevel", "alias": "enforcementLevel", "data_type": "numeric", "column_name": "Enforcement Level"},
-    {"field_name": "computertag", "alias": "computerTag", "data_type": "string", "column_name": "Computer Tag"},
-    {"field_name": "policyid", "alias": "policyId", "data_type": "numeric", "example_values": [2], "column_name": "Policy ID"},
-    {"field_name": "policyname", "alias": "policyName", "data_type": "string", "example_values": ["Test Policy"], "column_name": "Policy Name"},
-    {
-        "field_name": "sdk_status_column",
-        "alias": "sdk_status_column",
-        "data_type": "string",
-        "column_name": "Status",
-        "example_values": ["success", "failed"],
-    },
-    {"field_name": "clipassword", "alias": "CLIPassword", "data_type": "string"},
-    {"field_name": "scepstatus", "alias": "SCEPStatus", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "activedebugflags", "alias": "activeDebugFlags", "data_type": "numeric", "example_values": [16]},
-    {"field_name": "activedebuglevel", "alias": "activeDebugLevel", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "activekerneldebuglevel", "alias": "activeKernelDebugLevel", "data_type": "numeric", "example_values": [2]},
-    {"field_name": "agentcachesize", "alias": "agentCacheSize", "data_type": "numeric", "example_values": [35486]},
-    {"field_name": "agentmemorydumps", "alias": "agentMemoryDumps", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "agentqueuesize", "alias": "agentQueueSize", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "agentversion", "alias": "agentVersion", "data_type": "string", "example_values": ["7.2.2.1119"]},
-    {"field_name": "automaticpolicy", "alias": "automaticPolicy", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "cbsensorflags", "alias": "cbSensorFlags", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "cbsensorid", "alias": "cbSensorId", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "cbsensorversion", "alias": "cbSensorVersion", "data_type": "string"},
-    {"field_name": "ccflags", "alias": "ccFlags", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "cclevel", "alias": "ccLevel", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "clversion", "alias": "clVersion", "data_type": "numeric", "example_values": [1767]},
-    {"field_name": "connected", "alias": "connected", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string", "example_values": ["2016-06-24T22:01:59.563Z"]},
-    {"field_name": "daysoffline", "alias": "daysOffline", "data_type": "numeric", "example_values": [1493]},
-    {"field_name": "debugduration", "alias": "debugDuration", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "debugflags", "alias": "debugFlags", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "debuglevel", "alias": "debugLevel", "data_type": "numeric", "example_values": [-1]},
-    {"field_name": "deleted", "alias": "deleted", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "disconnectedenforcementlevel", "alias": "disconnectedEnforcementLevel", "data_type": "numeric", "example_values": [60]},
-    {"field_name": "forceupgrade", "alias": "forceUpgrade", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "hasduplicates", "alias": "hasDuplicates", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "hashealthcheckerrors", "alias": "hasHealthCheckErrors", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "initpercent", "alias": "initPercent", "data_type": "numeric", "example_values": [100]},
-    {"field_name": "initializing", "alias": "initializing", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "ipaddress", "alias": "ipAddress", "data_type": "string", "example_values": ["10.16.0.171"]},
-    {"field_name": "isactive", "alias": "isActive", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "kerneldebuglevel", "alias": "kernelDebugLevel", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "lastpolldate", "alias": "lastPollDate", "data_type": "string", "example_values": ["2018-05-23T22:33:46.303Z"]},
-    {"field_name": "lastregisterdate", "alias": "lastRegisterDate", "data_type": "string", "example_values": ["2018-05-23T22:33:08.987Z"]},
-    {"field_name": "localapproval", "alias": "localApproval", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "macaddress", "alias": "macAddress", "data_type": "string", "example_values": ["00:50:56:86:D9:3E"]},
-    {"field_name": "machinemodel", "alias": "machineModel", "data_type": "string", "example_values": ["VMware Virtual Platform"]},
-    {"field_name": "memorysize", "alias": "memorySize", "data_type": "numeric", "example_values": [4096]},
-    {
-        "field_name": "osname",
-        "alias": "osName",
-        "data_type": "string",
-        "example_values": ["Test Server 2008 R2 x64 Server Standard Service Pack 1 (6.1.7601)"],
-    },
-    {"field_name": "osshortname", "alias": "osShortName", "data_type": "string", "example_values": ["Windows Server 2008"]},
-    {"field_name": "platformid", "alias": "platformId", "data_type": "numeric", "example_values": [1]},
-    {"field_name": "policystatus", "alias": "policyStatus", "data_type": "string", "example_values": ["Approvals out of date"]},
-    {
-        "field_name": "policystatusdetails",
-        "alias": "policyStatusDetails",
-        "data_type": "string",
-        "example_values": ["Agent did not receive all the rules yet"],
-    },
-    {"field_name": "previouspolicyid", "alias": "previousPolicyId", "data_type": "numeric", "example_values": [6]},
-    {"field_name": "processorcount", "alias": "processorCount", "data_type": "numeric", "example_values": [2]},
-    {
-        "field_name": "processormodel",
-        "alias": "processorModel",
-        "data_type": "string",
-        "example_values": ["Intel(R) Xeon(R) Silver 4116 CPU @ 2.10GHz"],
-    },
-    {"field_name": "processorspeed", "alias": "processorSpeed", "data_type": "numeric", "example_values": [2100]},
-    {"field_name": "refreshflags", "alias": "refreshFlags", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "supportedkernel", "alias": "supportedKernel", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "syncflags", "alias": "syncFlags", "data_type": "numeric", "example_values": [136]},
-    {"field_name": "syncpercent", "alias": "syncPercent", "data_type": "numeric", "example_values": [100]},
-    {"field_name": "systemmemorydumps", "alias": "systemMemoryDumps", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "tamperprotectionactive", "alias": "tamperProtectionActive", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "tdcount", "alias": "tdCount", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "template", "alias": "template", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "templateclonecleanupmode", "alias": "templateCloneCleanupMode", "data_type": "string"},
-    {"field_name": "templateclonecleanuptime", "alias": "templateCloneCleanupTime", "data_type": "string"},
-    {"field_name": "templateclonecleanuptimescale", "alias": "templateCloneCleanupTimeScale", "data_type": "string"},
-    {"field_name": "templatecomputerid", "alias": "templateComputerId", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "templatedate", "alias": "templateDate", "data_type": "string"},
-    {"field_name": "templatetrackmodsonly", "alias": "templateTrackModsOnly", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "uninstalled", "alias": "uninstalled", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "upgradeerror", "alias": "upgradeError", "data_type": "string"},
-    {"field_name": "upgradeerrorcount", "alias": "upgradeErrorCount", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "upgradeerrortime", "alias": "upgradeErrorTime", "data_type": "string"},
-    {"field_name": "upgradestatus", "alias": "upgradeStatus", "data_type": "string", "example_values": ["Up to date"]},
-    {"field_name": "users", "alias": "users", "data_type": "string"},
-    {"field_name": "virtualplatform", "alias": "virtualPlatform", "data_type": "string", "example_values": ["VMware"]},
-    {"field_name": "virtualized", "alias": "virtualized", "data_type": "string", "example_values": ["Yes"]},
-]
-SUMMARY_FIELDS = []
 
-Params = make_params_model("UpdateComputerParams", PARAM_FIELDS)
-Output = make_output_model("UpdateComputerOutput", OUTPUT_FIELDS)
-Summary = None
+class UpdateComputerParams(Params):
+    computer_id: int = Param(description="Computer Object Id", required=True, primary=True, cef_types=["carbon black computer id"])
+    prioritized: bool | None = Param(description="Priority of computer", required=False)
+    description: str | None = Param(description="Description about computer", required=False)
+    computer_tag: str | None = Param(description="Tags for computer", required=False)
+    policy_id: str | None = Param(
+        description="New Id of policy for this computer", required=False, primary=True, cef_types=["carbon black policy id"]
+    )
+
+
+class UpdateComputerOutput(PermissiveActionOutput):
+    id: int | None = OutputField(cef_types=["carbon black computer id"], column_name="COMPUTER ID")
+    name: str | None = OutputField(column_name="Computer Name")
+    prioritized: bool | None = OutputField(column_name="Prioritized")
+    description: str | None = OutputField(column_name="Description")
+    enforcementlevel: int | None = OutputField(alias="enforcementLevel", column_name="Enforcement Level")
+    computertag: str | None = OutputField(alias="computerTag", column_name="Computer Tag")
+    policyid: int | None = OutputField(alias="policyId", example_values=[2], column_name="Policy ID")
+    policyname: str | None = OutputField(alias="policyName", example_values=["Test Policy"], column_name="Policy Name")
+    sdk_status_column: str | None = OutputField(example_values=["success", "failed"], column_name="Status")
+    clipassword: str | None = OutputField(alias="CLIPassword")
+    scepstatus: int | None = OutputField(alias="SCEPStatus", example_values=[0])
+    activedebugflags: int | None = OutputField(alias="activeDebugFlags", example_values=[16])
+    activedebuglevel: int | None = OutputField(alias="activeDebugLevel", example_values=[0])
+    activekerneldebuglevel: int | None = OutputField(alias="activeKernelDebugLevel", example_values=[2])
+    agentcachesize: int | None = OutputField(alias="agentCacheSize", example_values=[35486])
+    agentmemorydumps: int | None = OutputField(alias="agentMemoryDumps", example_values=[0])
+    agentqueuesize: int | None = OutputField(alias="agentQueueSize", example_values=[0])
+    agentversion: str | None = OutputField(alias="agentVersion", example_values=["7.2.2.1119"])
+    automaticpolicy: bool | None = OutputField(alias="automaticPolicy", example_values=[True, False])
+    cbsensorflags: int | None = OutputField(alias="cbSensorFlags", example_values=[0])
+    cbsensorid: int | None = OutputField(alias="cbSensorId", example_values=[0])
+    cbsensorversion: str | None = OutputField(alias="cbSensorVersion")
+    ccflags: int | None = OutputField(alias="ccFlags", example_values=[0])
+    cclevel: int | None = OutputField(alias="ccLevel", example_values=[0])
+    clversion: int | None = OutputField(alias="clVersion", example_values=[1767])
+    connected: bool | None = OutputField(example_values=[True, False])
+    datecreated: str | None = OutputField(alias="dateCreated", example_values=["2016-06-24T22:01:59.563Z"])
+    daysoffline: int | None = OutputField(alias="daysOffline", example_values=[1493])
+    debugduration: int | None = OutputField(alias="debugDuration", example_values=[0])
+    debugflags: int | None = OutputField(alias="debugFlags", example_values=[0])
+    debuglevel: int | None = OutputField(alias="debugLevel", example_values=[-1])
+    deleted: bool | None = OutputField(example_values=[True, False])
+    disconnectedenforcementlevel: int | None = OutputField(alias="disconnectedEnforcementLevel", example_values=[60])
+    forceupgrade: bool | None = OutputField(alias="forceUpgrade", example_values=[True, False])
+    hasduplicates: bool | None = OutputField(alias="hasDuplicates", example_values=[True, False])
+    hashealthcheckerrors: bool | None = OutputField(alias="hasHealthCheckErrors", example_values=[True, False])
+    initpercent: int | None = OutputField(alias="initPercent", example_values=[100])
+    initializing: bool | None = OutputField(example_values=[True, False])
+    ipaddress: str | None = OutputField(alias="ipAddress", example_values=["10.16.0.171"])
+    isactive: bool | None = OutputField(alias="isActive", example_values=[True, False])
+    kerneldebuglevel: int | None = OutputField(alias="kernelDebugLevel", example_values=[0])
+    lastpolldate: str | None = OutputField(alias="lastPollDate", example_values=["2018-05-23T22:33:46.303Z"])
+    lastregisterdate: str | None = OutputField(alias="lastRegisterDate", example_values=["2018-05-23T22:33:08.987Z"])
+    localapproval: bool | None = OutputField(alias="localApproval", example_values=[True, False])
+    macaddress: str | None = OutputField(alias="macAddress", example_values=["00:50:56:86:D9:3E"])
+    machinemodel: str | None = OutputField(alias="machineModel", example_values=["VMware Virtual Platform"])
+    memorysize: int | None = OutputField(alias="memorySize", example_values=[4096])
+    osname: str | None = OutputField(alias="osName", example_values=["Test Server 2008 R2 x64 Server Standard Service Pack 1 (6.1.7601)"])
+    osshortname: str | None = OutputField(alias="osShortName", example_values=["Windows Server 2008"])
+    platformid: int | None = OutputField(alias="platformId", example_values=[1])
+    policystatus: str | None = OutputField(alias="policyStatus", example_values=["Approvals out of date"])
+    policystatusdetails: str | None = OutputField(alias="policyStatusDetails", example_values=["Agent did not receive all the rules yet"])
+    previouspolicyid: int | None = OutputField(alias="previousPolicyId", example_values=[6])
+    processorcount: int | None = OutputField(alias="processorCount", example_values=[2])
+    processormodel: str | None = OutputField(alias="processorModel", example_values=["Intel(R) Xeon(R) Silver 4116 CPU @ 2.10GHz"])
+    processorspeed: int | None = OutputField(alias="processorSpeed", example_values=[2100])
+    refreshflags: int | None = OutputField(alias="refreshFlags", example_values=[0])
+    supportedkernel: bool | None = OutputField(alias="supportedKernel", example_values=[True, False])
+    syncflags: int | None = OutputField(alias="syncFlags", example_values=[136])
+    syncpercent: int | None = OutputField(alias="syncPercent", example_values=[100])
+    systemmemorydumps: int | None = OutputField(alias="systemMemoryDumps", example_values=[0])
+    tamperprotectionactive: bool | None = OutputField(alias="tamperProtectionActive", example_values=[True, False])
+    tdcount: int | None = OutputField(alias="tdCount", example_values=[0])
+    template: bool | None = OutputField(example_values=[True, False])
+    templateclonecleanupmode: str | None = OutputField(alias="templateCloneCleanupMode")
+    templateclonecleanuptime: str | None = OutputField(alias="templateCloneCleanupTime")
+    templateclonecleanuptimescale: str | None = OutputField(alias="templateCloneCleanupTimeScale")
+    templatecomputerid: int | None = OutputField(alias="templateComputerId", example_values=[0])
+    templatedate: str | None = OutputField(alias="templateDate")
+    templatetrackmodsonly: bool | None = OutputField(alias="templateTrackModsOnly", example_values=[True, False])
+    uninstalled: bool | None = OutputField(example_values=[True, False])
+    upgradeerror: str | None = OutputField(alias="upgradeError")
+    upgradeerrorcount: int | None = OutputField(alias="upgradeErrorCount", example_values=[0])
+    upgradeerrortime: str | None = OutputField(alias="upgradeErrorTime")
+    upgradestatus: str | None = OutputField(alias="upgradeStatus", example_values=["Up to date"])
+    users: str | None = None
+    virtualplatform: str | None = OutputField(alias="virtualPlatform", example_values=["VMware"])
+    virtualized: str | None = OutputField(example_values=["Yes"])
 
 
 @app.action(
@@ -187,10 +118,34 @@ Summary = None
     verbose="This action requires the following permission:<ul><li>View Computers</li><li>Manage Computers</li></ul>The policyID is ignored if either localApproval is True or automaticPolicy is True.",
     action_type="generic",
     read_only=False,
-    params_class=Params,
-    output_class=Output,
+    params_class=UpdateComputerParams,
+    output_class=UpdateComputerOutput,
     render_as="table",
 )
-def update_computer(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure()
+def update_computer(params: UpdateComputerParams, soar: SOARClient, asset: Asset) -> list[UpdateComputerOutput]:
     """Change computer object details"""
-    return execute_action("update_computer", params, soar, asset, Output, Summary)
+    computer_id = validate_integer(params.computer_id, "Computer ID")
+    endpoint = f"{COMPUTER_OBJECT_ENDPOINT}/{computer_id}"
+    computer = make_request(asset, endpoint)
+    if not isinstance(computer, dict):
+        raise ActionFailure(f"Unable to find computer object with id {computer_id}")
+
+    updates = params.model_dump(exclude_none=True)
+    computer["prioritized"] = updates.get("prioritized", computer.get("prioritized", False))
+    computer["computerTag"] = updates.get("computer_tag", computer.get("computerTag", ""))
+    computer["description"] = updates.get("description", computer.get("description", ""))
+    policy_id = updates.get("policy_id", computer.get("policyId"))
+    computer["policyId"] = policy_id
+    policy = make_request(asset, f"{POLICY_OBJECT_ENDPOINT}/{policy_id}")
+    if not policy:
+        raise ActionFailure(f"Unable to find policy object with id {policy_id}")
+    if params.policy_id and computer.get("automaticPolicy"):
+        raise ActionFailure(f"Can't update policy on computer {computer_id} if automaticPolicy set to True")  # noqa: S608
+    if params.policy_id and computer.get("localApproval"):
+        raise ActionFailure(f"Can't update policy on computer {computer_id} if localApproval set to True")  # noqa: S608
+
+    updated = make_request(asset, endpoint, method="PUT", data=computer)
+    records = response_rows(updated)
+    soar.set_message("Computer object updated successfully")
+    return [UpdateComputerOutput(**{**record, "sdk_status_column": "success"}) for record in records]

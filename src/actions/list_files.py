@@ -12,72 +12,39 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..consts import FILE_UPLOAD_ENDPOINT
+from ..helper import make_request, preserve_action_failure, response_count, response_rows, validate_integer
 
-PARAM_FIELDS = [
-    {
-        "field_name": "limit",
-        "alias": "limit",
-        "data_type": "numeric",
-        "description": "Number of records to fetch in each response",
-        "required": False,
-        "primary": False,
-        "default": None,
-        "value_list": None,
-        "contains": None,
-    },
-]
-OUTPUT_FIELDS = [
-    {
-        "field_name": "id",
-        "alias": "id",
-        "data_type": "numeric",
-        "contains": ["carbon black file id"],
-        "example_values": [61],
-        "column_name": "File ID",
-    },
-    {
-        "field_name": "filename",
-        "alias": "fileName",
-        "data_type": "string",
-        "example_values": ["agent disabled.msi.tmp"],
-        "column_name": "File Name",
-    },
-    {"field_name": "uploadstatus", "alias": "uploadStatus", "data_type": "numeric", "example_values": [4], "column_name": "Upload Status"},
-    {"field_name": "computerid", "alias": "computerId", "data_type": "numeric", "example_values": [1]},
-    {"field_name": "count", "alias": "count", "data_type": "numeric", "example_values": [10]},
-    {"field_name": "createdby", "alias": "createdBy", "data_type": "string", "example_values": ["apiuser"]},
-    {"field_name": "createdbyuserid", "alias": "createdByUserId", "data_type": "numeric", "example_values": [1]},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string", "example_values": ["2017-05-28T00:05:07.213Z"]},
-    {"field_name": "datemodified", "alias": "dateModified", "data_type": "string", "example_values": ["2017-05-28T00:05:07.213Z"]},
-    {"field_name": "filecatalogid", "alias": "fileCatalogId", "data_type": "numeric", "example_values": [77575]},
-    {
-        "field_name": "pathname",
-        "alias": "pathName",
-        "data_type": "string",
-        "example_values": ["c:\\program files (x86)\\bit9\\parity server\\hostpkg"],
-    },
-    {"field_name": "priority", "alias": "priority", "data_type": "numeric", "example_values": [0]},
-    {"field_name": "uploadpath", "alias": "uploadPath", "data_type": "string", "example_values": ["/upload/path"]},
-    {"field_name": "uploadedfilesize", "alias": "uploadedFileSize", "data_type": "numeric", "example_values": [0]},
-]
-SUMMARY_FIELDS = [
-    {
-        "field_name": "sdk_status_column",
-        "alias": "sdk_status_column",
-        "data_type": "string",
-        "column_name": "Status",
-        "example_values": ["success", "failed"],
-    },
-    {"field_name": "num_files", "alias": "num_files", "data_type": "numeric", "example_values": [10]},
-    {"field_name": "total", "alias": "total", "data_type": "numeric", "example_values": [10]},
-]
 
-Params = make_params_model("ListFilesParams", PARAM_FIELDS)
-Output = make_output_model("ListFilesOutput", OUTPUT_FIELDS)
-Summary = make_output_model("ListFilesSummary", SUMMARY_FIELDS)
+class ListFilesParams(Params):
+    limit: int | None = Param(description="Number of records to fetch in each response", required=False)
+
+
+class ListFilesOutput(PermissiveActionOutput):
+    id: int | None = OutputField(cef_types=["carbon black file id"], example_values=[61], column_name="File ID")
+    filename: str | None = OutputField(alias="fileName", example_values=["agent disabled.msi.tmp"], column_name="File Name")
+    uploadstatus: int | None = OutputField(alias="uploadStatus", example_values=[4], column_name="Upload Status")
+    computerid: int | None = OutputField(alias="computerId", example_values=[1])
+    count: int | None = OutputField(example_values=[10])
+    createdby: str | None = OutputField(alias="createdBy", example_values=["apiuser"])
+    createdbyuserid: int | None = OutputField(alias="createdByUserId", example_values=[1])
+    datecreated: str | None = OutputField(alias="dateCreated", example_values=["2017-05-28T00:05:07.213Z"])
+    datemodified: str | None = OutputField(alias="dateModified", example_values=["2017-05-28T00:05:07.213Z"])
+    filecatalogid: int | None = OutputField(alias="fileCatalogId", example_values=[77575])
+    pathname: str | None = OutputField(alias="pathName", example_values=["c:\\program files (x86)\\bit9\\parity server\\hostpkg"])
+    priority: int | None = OutputField(example_values=[0])
+    uploadpath: str | None = OutputField(alias="uploadPath", example_values=["/upload/path"])
+    uploadedfilesize: int | None = OutputField(alias="uploadedFileSize", example_values=[0])
+
+
+class ListFilesSummary(PermissiveActionOutput):
+    sdk_status_column: str | None = OutputField(example_values=["success", "failed"], column_name="Status")
+    num_files: int | None = OutputField(example_values=[10])
+    total: int | None = OutputField(example_values=[10])
 
 
 @app.action(
@@ -86,11 +53,23 @@ Summary = make_output_model("ListFilesSummary", SUMMARY_FIELDS)
     verbose="When provided -1 in limit parameter, it will return the count of the number of files available.",
     action_type="investigate",
     read_only=True,
-    params_class=Params,
-    output_class=Output,
-    summary_type=Summary,
+    params_class=ListFilesParams,
+    output_class=ListFilesOutput,
+    summary_type=ListFilesSummary,
     render_as="table",
 )
-def list_files(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure(status_summary=True)
+def list_files(params: ListFilesParams, soar: SOARClient, asset: Asset) -> list[ListFilesOutput]:
     """List the files available on the controller"""
-    return execute_action("list_files", params, soar, asset, Output, Summary)
+    limit = validate_integer(params.limit if params.limit is not None else 100, "Limit", allow_minus_one_limit=True)
+    response = make_request(asset, FILE_UPLOAD_ENDPOINT, params={"limit": limit})
+    if limit == -1:
+        total = response_count(response)
+        soar.set_message(f"Total: {total}")
+        soar.set_summary(ListFilesSummary(sdk_status_column="success", total=total))
+        return [ListFilesOutput(count=total)]
+
+    records = response_rows(response, allow_object=False)
+    soar.set_message(f"Number of files returned: {len(records)}")
+    soar.set_summary(ListFilesSummary(sdk_status_column="success", num_files=len(records)))
+    return [ListFilesOutput(**record) for record in records]

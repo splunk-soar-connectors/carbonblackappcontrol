@@ -12,95 +12,68 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..helper import get_file_catalog, preserve_action_failure
 
-PARAM_FIELDS = [
-    {
-        "field_name": "hash",
-        "alias": "hash",
-        "data_type": "string",
-        "description": "Hash value of the file",
-        "required": True,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": ["hash", "sha256", "sha1", "md5"],
-    },
-]
-OUTPUT_FIELDS = [
-    {"field_name": "id", "alias": "id", "data_type": "numeric", "contains": ["carbon black filecatalog id"], "column_name": "File Catalog ID"},
-    {"field_name": "prevalence", "alias": "prevalence", "data_type": "numeric", "column_name": "Prevalence"},
-    {
-        "field_name": "computerid",
-        "alias": "computerId",
-        "data_type": "numeric",
-        "contains": ["carbon black computer id"],
-        "column_name": "Computer ID",
-    },
-    {"field_name": "filename", "alias": "fileName", "data_type": "string", "column_name": "File Name"},
-    {"field_name": "company", "alias": "company", "data_type": "string", "column_name": "Company"},
-    {"field_name": "acknowledged", "alias": "acknowledged", "data_type": "boolean", "example_values": [True]},
-    {"field_name": "approvedbyreputation", "alias": "approvedByReputation", "data_type": "boolean"},
-    {"field_name": "category", "alias": "category", "data_type": "string"},
-    {"field_name": "certificateid", "alias": "certificateId", "data_type": "numeric"},
-    {"field_name": "certificatestate", "alias": "certificateState", "data_type": "numeric"},
-    {"field_name": "clversion", "alias": "clVersion", "data_type": "numeric", "example_values": [1301]},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string"},
-    {"field_name": "datemodified", "alias": "dateModified", "data_type": "string", "example_values": ["2022-03-15T05:47:21.997Z"]},
-    {
-        "field_name": "description",
-        "alias": "description",
-        "data_type": "string",
-        "example_values": ["Test Malware Protection Signature Update Stub"],
-    },
-    {"field_name": "dirtyprevalence", "alias": "dirtyPrevalence", "data_type": "string"},
-    {"field_name": "effectivestate", "alias": "effectiveState", "data_type": "string"},
-    {"field_name": "fileextension", "alias": "fileExtension", "data_type": "string"},
-    {"field_name": "fileflags", "alias": "fileFlags", "data_type": "numeric"},
-    {"field_name": "filesize", "alias": "fileSize", "data_type": "numeric"},
-    {"field_name": "filestate", "alias": "fileState", "data_type": "numeric"},
-    {"field_name": "filetype", "alias": "fileType", "data_type": "string"},
-    {"field_name": "globalstatedetails", "alias": "globalStateDetails", "data_type": "string"},
-    {"field_name": "initialized", "alias": "initialized", "data_type": "boolean", "example_values": [False]},
-    {"field_name": "installedprogramname", "alias": "installedProgramName", "data_type": "string"},
-    {"field_name": "md5", "alias": "md5", "data_type": "string"},
-    {"field_name": "nodetype", "alias": "nodeType", "data_type": "numeric", "example_values": [2]},
-    {"field_name": "pathname", "alias": "pathName", "data_type": "string"},
-    {"field_name": "productname", "alias": "productName", "data_type": "string"},
-    {"field_name": "productversion", "alias": "productVersion", "data_type": "string"},
-    {"field_name": "publisher", "alias": "publisher", "data_type": "string"},
-    {"field_name": "publisherid", "alias": "publisherId", "data_type": "numeric"},
-    {"field_name": "publisherorcompany", "alias": "publisherOrCompany", "data_type": "string"},
-    {"field_name": "publisherstate", "alias": "publisherState", "data_type": "numeric"},
-    {"field_name": "reputationavailable", "alias": "reputationAvailable", "data_type": "boolean"},
-    {"field_name": "reputationenabled", "alias": "reputationEnabled", "data_type": "boolean"},
-    {"field_name": "sha1", "alias": "sha1", "data_type": "string"},
-    {"field_name": "sha256", "alias": "sha256", "data_type": "string"},
-    {"field_name": "sha256hashtype", "alias": "sha256HashType", "data_type": "numeric"},
-    {"field_name": "statesource", "alias": "stateSource", "data_type": "string"},
-    {"field_name": "threat", "alias": "threat", "data_type": "numeric"},
-    {"field_name": "transactionid", "alias": "transactionId", "data_type": "string"},
-    {"field_name": "trust", "alias": "trust", "data_type": "numeric"},
-    {"field_name": "trustmessages", "alias": "trustMessages", "data_type": "string"},
-    {"field_name": "unifiedsource", "alias": "unifiedSource", "data_type": "string"},
-    {"field_name": "verdict", "alias": "verdict", "data_type": "string"},
-]
-SUMMARY_FIELDS = [
-    {
-        "field_name": "sdk_status_column",
-        "alias": "sdk_status_column",
-        "data_type": "string",
-        "column_name": "Status",
-        "example_values": ["success", "failed"],
-    },
-    {"field_name": "prevalence", "alias": "prevalence", "data_type": "numeric"},
-]
 
-Params = make_params_model("HuntFileParams", PARAM_FIELDS)
-Output = make_output_model("HuntFileOutput", OUTPUT_FIELDS)
-Summary = make_output_model("HuntFileSummary", SUMMARY_FIELDS)
+class HuntFileParams(Params):
+    hash: str = Param(description="Hash value of the file", required=True, primary=True, cef_types=["hash", "sha256", "sha1", "md5"])
+
+
+class HuntFileOutput(PermissiveActionOutput):
+    id: int | None = OutputField(cef_types=["carbon black filecatalog id"], column_name="File Catalog ID")
+    prevalence: int | None = OutputField(column_name="Prevalence")
+    computerid: int | None = OutputField(alias="computerId", cef_types=["carbon black computer id"], column_name="Computer ID")
+    filename: str | None = OutputField(alias="fileName", column_name="File Name")
+    company: str | None = OutputField(column_name="Company")
+    acknowledged: bool | None = OutputField(example_values=[True])
+    approvedbyreputation: bool | None = OutputField(alias="approvedByReputation")
+    category: str | None = None
+    certificateid: int | None = OutputField(alias="certificateId")
+    certificatestate: int | None = OutputField(alias="certificateState")
+    clversion: int | None = OutputField(alias="clVersion", example_values=[1301])
+    datecreated: str | None = OutputField(alias="dateCreated")
+    datemodified: str | None = OutputField(alias="dateModified", example_values=["2022-03-15T05:47:21.997Z"])
+    description: str | None = OutputField(example_values=["Test Malware Protection Signature Update Stub"])
+    dirtyprevalence: str | None = OutputField(alias="dirtyPrevalence")
+    effectivestate: str | None = OutputField(alias="effectiveState")
+    fileextension: str | None = OutputField(alias="fileExtension")
+    fileflags: int | None = OutputField(alias="fileFlags")
+    filesize: int | None = OutputField(alias="fileSize")
+    filestate: int | None = OutputField(alias="fileState")
+    filetype: str | None = OutputField(alias="fileType")
+    globalstatedetails: str | None = OutputField(alias="globalStateDetails")
+    initialized: bool | None = OutputField(example_values=[False])
+    installedprogramname: str | None = OutputField(alias="installedProgramName")
+    md5: str | None = None
+    nodetype: int | None = OutputField(alias="nodeType", example_values=[2])
+    pathname: str | None = OutputField(alias="pathName")
+    productname: str | None = OutputField(alias="productName")
+    productversion: str | None = OutputField(alias="productVersion")
+    publisher: str | None = None
+    publisherid: int | None = OutputField(alias="publisherId")
+    publisherorcompany: str | None = OutputField(alias="publisherOrCompany")
+    publisherstate: int | None = OutputField(alias="publisherState")
+    reputationavailable: bool | None = OutputField(alias="reputationAvailable")
+    reputationenabled: bool | None = OutputField(alias="reputationEnabled")
+    sha1: str | None = None
+    sha256: str | None = None
+    sha256hashtype: int | None = OutputField(alias="sha256HashType")
+    statesource: str | None = OutputField(alias="stateSource")
+    threat: int | None = None
+    transactionid: str | None = OutputField(alias="transactionId")
+    trust: int | None = None
+    trustmessages: str | None = OutputField(alias="trustMessages")
+    unifiedsource: str | None = OutputField(alias="unifiedSource")
+    verdict: str | None = None
+
+
+class HuntFileSummary(PermissiveActionOutput):
+    sdk_status_column: str | None = OutputField(example_values=["success", "failed"], column_name="Status")
+    prevalence: int | None = None
 
 
 @app.action(
@@ -109,11 +82,20 @@ Summary = make_output_model("HuntFileSummary", SUMMARY_FIELDS)
     verbose="This action requires the following permission: <ul><li>View files</li></ul>",
     action_type="investigate",
     read_only=True,
-    params_class=Params,
-    output_class=Output,
-    summary_type=Summary,
+    params_class=HuntFileParams,
+    output_class=HuntFileOutput,
+    summary_type=HuntFileSummary,
     render_as="table",
 )
-def hunt_file(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure(status_summary=True)
+def hunt_file(params: HuntFileParams, soar: SOARClient, asset: Asset) -> list[HuntFileOutput]:
     """Searches for a particular file across all the endpoints"""
-    return execute_action("hunt_file", params, soar, asset, Output, Summary)
+    catalog = get_file_catalog(asset, params.hash)
+    if not catalog or not catalog.get("id"):
+        soar.set_message("File not present in the catalog. Possibly not present in Enterprise.")
+        soar.set_summary(HuntFileSummary(sdk_status_column="success", prevalence=0))
+        return []
+
+    soar.set_message("Fetched file details successfully")
+    soar.set_summary(HuntFileSummary(sdk_status_column="success", prevalence=catalog.get("prevalence", 0)))
+    return [HuntFileOutput(**catalog)]

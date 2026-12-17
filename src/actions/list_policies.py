@@ -12,95 +12,54 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..consts import POLICY_OBJECT_ENDPOINT
+from ..helper import make_request, preserve_action_failure, response_count, response_rows, validate_integer
 
-PARAM_FIELDS = [
-    {
-        "field_name": "limit",
-        "alias": "limit",
-        "data_type": "numeric",
-        "description": "Number of records to fetch in each response",
-        "required": False,
-        "primary": False,
-        "default": None,
-        "value_list": None,
-        "contains": None,
-    },
-    {
-        "field_name": "offset",
-        "alias": "offset",
-        "data_type": "numeric",
-        "description": "Offset in query results",
-        "required": False,
-        "primary": False,
-        "default": 0,
-        "value_list": None,
-        "contains": None,
-    },
-]
-OUTPUT_FIELDS = [
-    {
-        "field_name": "id",
-        "alias": "id",
-        "data_type": "numeric",
-        "contains": ["carbon black policy id"],
-        "example_values": [1],
-        "column_name": "Policy ID",
-    },
-    {"field_name": "name", "alias": "name", "data_type": "string", "example_values": ["Test Policy"], "column_name": "Policy Name"},
-    {
-        "field_name": "connectedcomputers",
-        "alias": "connectedComputers",
-        "data_type": "numeric",
-        "contains": ["carbon black computer id"],
-        "column_name": "Connected Computer",
-    },
-    {"field_name": "allowagentupgrades", "alias": "allowAgentUpgrades", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "atenforcementcomputers", "alias": "atEnforcementComputers", "data_type": "numeric"},
-    {"field_name": "automatic", "alias": "automatic", "data_type": "boolean", "example_values": [True, False]},
-    {
-        "field_name": "automaticapprovalsontransition",
-        "alias": "automaticApprovalsOnTransition",
-        "data_type": "boolean",
-        "example_values": [True, False],
-    },
-    {"field_name": "clversionmax", "alias": "clVersionMax", "data_type": "numeric"},
-    {"field_name": "computerid", "alias": "computerId", "data_type": "numeric", "example_values": [1]},
-    {"field_name": "createdbyuserid", "alias": "createdByUserId", "data_type": "numeric"},
-    {"field_name": "customlogo", "alias": "customLogo", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string", "example_values": ["2022-02-04T12:10:48.643Z"]},
-    {"field_name": "datemodified", "alias": "dateModified", "data_type": "string", "example_values": ["2022-11-15T02:13:12.76Z"]},
-    {"field_name": "description", "alias": "description", "data_type": "string", "example_values": ["This is test policy"]},
-    {"field_name": "disconnectedenforcementlevel", "alias": "disconnectedEnforcementLevel", "data_type": "numeric", "example_values": [60]},
-    {"field_name": "enforcementlevel", "alias": "enforcementLevel", "data_type": "numeric", "example_values": [60]},
-    {"field_name": "filetrackingenabled", "alias": "fileTrackingEnabled", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "helpdeskurl", "alias": "helpDeskUrl", "data_type": "string"},
-    {"field_name": "hidden", "alias": "hidden", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "imageurl", "alias": "imageUrl", "data_type": "string"},
-    {"field_name": "loadagentinsafemode", "alias": "loadAgentInSafeMode", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "modifiedbyuserid", "alias": "modifiedByUserId", "data_type": "numeric"},
-    {"field_name": "packagename", "alias": "packageName", "data_type": "string"},
-    {"field_name": "readonly", "alias": "readOnly", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "reputationenabled", "alias": "reputationEnabled", "data_type": "boolean", "example_values": [True, False]},
-    {"field_name": "totalcomputers", "alias": "totalComputers", "data_type": "numeric"},
-]
-SUMMARY_FIELDS = [
-    {
-        "field_name": "sdk_status_column",
-        "alias": "sdk_status_column",
-        "data_type": "string",
-        "column_name": "Status",
-        "example_values": ["success", "failed"],
-    },
-    {"field_name": "num_policies", "alias": "num_policies", "data_type": "numeric", "example_values": [10]},
-    {"field_name": "total", "alias": "total", "data_type": "numeric", "example_values": [10]},
-]
 
-Params = make_params_model("ListPoliciesParams", PARAM_FIELDS)
-Output = make_output_model("ListPoliciesOutput", OUTPUT_FIELDS)
-Summary = make_output_model("ListPoliciesSummary", SUMMARY_FIELDS)
+class ListPoliciesParams(Params):
+    limit: int | None = Param(description="Number of records to fetch in each response", required=False)
+    offset: int = Param(description="Offset in query results", required=False, default=0)
+
+
+class ListPoliciesOutput(PermissiveActionOutput):
+    id: int | None = OutputField(cef_types=["carbon black policy id"], example_values=[1], column_name="Policy ID")
+    name: str | None = OutputField(example_values=["Test Policy"], column_name="Policy Name")
+    connectedcomputers: int | None = OutputField(
+        alias="connectedComputers", cef_types=["carbon black computer id"], column_name="Connected Computer"
+    )
+    allowagentupgrades: bool | None = OutputField(alias="allowAgentUpgrades", example_values=[True, False])
+    atenforcementcomputers: int | None = OutputField(alias="atEnforcementComputers")
+    automatic: bool | None = OutputField(example_values=[True, False])
+    automaticapprovalsontransition: bool | None = OutputField(alias="automaticApprovalsOnTransition", example_values=[True, False])
+    clversionmax: int | None = OutputField(alias="clVersionMax")
+    computerid: int | None = OutputField(alias="computerId", example_values=[1])
+    createdbyuserid: int | None = OutputField(alias="createdByUserId")
+    customlogo: bool | None = OutputField(alias="customLogo", example_values=[True, False])
+    datecreated: str | None = OutputField(alias="dateCreated", example_values=["2022-02-04T12:10:48.643Z"])
+    datemodified: str | None = OutputField(alias="dateModified", example_values=["2022-11-15T02:13:12.76Z"])
+    description: str | None = OutputField(example_values=["This is test policy"])
+    disconnectedenforcementlevel: int | None = OutputField(alias="disconnectedEnforcementLevel", example_values=[60])
+    enforcementlevel: int | None = OutputField(alias="enforcementLevel", example_values=[60])
+    filetrackingenabled: bool | None = OutputField(alias="fileTrackingEnabled", example_values=[True, False])
+    helpdeskurl: str | None = OutputField(alias="helpDeskUrl")
+    hidden: bool | None = OutputField(example_values=[True, False])
+    imageurl: str | None = OutputField(alias="imageUrl")
+    loadagentinsafemode: bool | None = OutputField(alias="loadAgentInSafeMode", example_values=[True, False])
+    modifiedbyuserid: int | None = OutputField(alias="modifiedByUserId")
+    packagename: str | None = OutputField(alias="packageName")
+    readonly: bool | None = OutputField(alias="readOnly", example_values=[True, False])
+    reputationenabled: bool | None = OutputField(alias="reputationEnabled", example_values=[True, False])
+    totalcomputers: int | None = OutputField(alias="totalComputers")
+
+
+class ListPoliciesSummary(PermissiveActionOutput):
+    sdk_status_column: str | None = OutputField(example_values=["success", "failed"], column_name="Status")
+    num_policies: int | None = OutputField(example_values=[10])
+    total: int | None = OutputField(example_values=[10])
 
 
 @app.action(
@@ -109,11 +68,25 @@ Summary = make_output_model("ListPoliciesSummary", SUMMARY_FIELDS)
     verbose="This action requires the following permissions: <ul><li>View policies</li></ul><p>Omit <b>limit</b> to use the server default, use '0' to request all policies, or use '-1' to return only the count.</p>",
     action_type="investigate",
     read_only=True,
-    params_class=Params,
-    output_class=Output,
-    summary_type=Summary,
+    params_class=ListPoliciesParams,
+    output_class=ListPoliciesOutput,
+    summary_type=ListPoliciesSummary,
     render_as="table",
 )
-def list_policies(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure(status_summary=True)
+def list_policies(params: ListPoliciesParams, soar: SOARClient, asset: Asset) -> list[ListPoliciesOutput]:
     """List the policies"""
-    return execute_action("list_policies", params, soar, asset, Output, Summary)
+    limit = validate_integer(params.limit, "Limit", allow_zero=True, allow_minus_one_limit=True)
+    offset = validate_integer(params.offset, "Offset", allow_zero=True)
+    query = {"limit": limit, "offset": offset}
+    response = make_request(asset, POLICY_OBJECT_ENDPOINT, params={key: value for key, value in query.items() if value is not None})
+    if limit == -1:
+        total = response_count(response)
+        soar.set_message(f"Total: {total}")
+        soar.set_summary(ListPoliciesSummary(sdk_status_column="success", total=total))
+        return []
+
+    records = response_rows(response, allow_object=False)
+    soar.set_message(f"Number of policies returned: {len(records)}")
+    soar.set_summary(ListPoliciesSummary(sdk_status_column="success", num_policies=len(records)))
+    return [ListPoliciesOutput(**record) for record in records]

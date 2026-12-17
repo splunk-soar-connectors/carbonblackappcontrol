@@ -11,128 +11,108 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import ipaddress
+
 from soar_sdk.abstract import SOARClient
+from soar_sdk.action_results import OutputField, PermissiveActionOutput
+from soar_sdk.exceptions import ActionFailure
+from soar_sdk.params import Param, Params
 
 from ..app import Asset, app
-from ..helper import execute_action, make_output_model, make_params_model
+from ..consts import COMPUTER_OBJECT_ENDPOINT
+from ..helper import make_request, preserve_action_failure, response_rows
 
-PARAM_FIELDS = [
-    {
-        "field_name": "ip_hostname",
-        "alias": "ip_hostname",
-        "data_type": "string",
-        "description": "Hostname/IP address to get info of",
-        "required": False,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": ["ip", "host name"],
-    },
-    {
-        "field_name": "id",
-        "alias": "id",
-        "data_type": "numeric",
-        "description": "Computer id",
-        "required": False,
-        "primary": True,
-        "default": None,
-        "value_list": None,
-        "contains": ["carbon black computer id"],
-    },
-]
-OUTPUT_FIELDS = [
-    {"field_name": "id", "alias": "id", "data_type": "numeric", "contains": ["carbon black computer id"], "column_name": "ID"},
-    {"field_name": "name", "alias": "name", "data_type": "string", "column_name": "Name"},
-    {"field_name": "ipaddress", "alias": "ipAddress", "data_type": "string", "contains": ["ip"], "column_name": "IP Address"},
-    {"field_name": "macaddress", "alias": "macAddress", "data_type": "string", "column_name": "MAC Address"},
-    {"field_name": "isactive", "alias": "isActive", "data_type": "boolean", "column_name": "Is Active"},
-    {"field_name": "osname", "alias": "osName", "data_type": "string", "column_name": "OS Name"},
-    {"field_name": "clipassword", "alias": "CLIPassword", "data_type": "string"},
-    {"field_name": "scepstatus", "alias": "SCEPStatus", "data_type": "numeric"},
-    {"field_name": "activedebugflags", "alias": "activeDebugFlags", "data_type": "numeric"},
-    {"field_name": "activedebuglevel", "alias": "activeDebugLevel", "data_type": "numeric"},
-    {"field_name": "activekerneldebuglevel", "alias": "activeKernelDebugLevel", "data_type": "numeric"},
-    {"field_name": "agentcachesize", "alias": "agentCacheSize", "data_type": "numeric"},
-    {"field_name": "agentmemorydumps", "alias": "agentMemoryDumps", "data_type": "numeric"},
-    {"field_name": "agentqueuesize", "alias": "agentQueueSize", "data_type": "numeric"},
-    {"field_name": "agentversion", "alias": "agentVersion", "data_type": "string"},
-    {"field_name": "automaticpolicy", "alias": "automaticPolicy", "data_type": "boolean"},
-    {"field_name": "cbsensorflags", "alias": "cbSensorFlags", "data_type": "numeric"},
-    {"field_name": "cbsensorid", "alias": "cbSensorId", "data_type": "numeric"},
-    {"field_name": "cbsensorversion", "alias": "cbSensorVersion", "data_type": "string", "example_values": ["5.1.1.60603"]},
-    {"field_name": "ccflags", "alias": "ccFlags", "data_type": "numeric"},
-    {"field_name": "cclevel", "alias": "ccLevel", "data_type": "numeric"},
-    {"field_name": "clversion", "alias": "clVersion", "data_type": "numeric"},
-    {"field_name": "computertag", "alias": "computerTag", "data_type": "string"},
-    {"field_name": "connected", "alias": "connected", "data_type": "boolean"},
-    {"field_name": "datecreated", "alias": "dateCreated", "data_type": "string"},
-    {"field_name": "daysoffline", "alias": "daysOffline", "data_type": "numeric"},
-    {"field_name": "debugduration", "alias": "debugDuration", "data_type": "numeric"},
-    {"field_name": "debugflags", "alias": "debugFlags", "data_type": "numeric"},
-    {"field_name": "debuglevel", "alias": "debugLevel", "data_type": "numeric"},
-    {"field_name": "deleted", "alias": "deleted", "data_type": "boolean"},
-    {"field_name": "description", "alias": "description", "data_type": "string"},
-    {"field_name": "disconnectedenforcementlevel", "alias": "disconnectedEnforcementLevel", "data_type": "numeric"},
-    {"field_name": "enforcementlevel", "alias": "enforcementLevel", "data_type": "numeric"},
-    {"field_name": "forceupgrade", "alias": "forceUpgrade", "data_type": "boolean"},
-    {"field_name": "hasduplicates", "alias": "hasDuplicates", "data_type": "boolean"},
-    {"field_name": "hashealthcheckerrors", "alias": "hasHealthCheckErrors", "data_type": "boolean"},
-    {"field_name": "initpercent", "alias": "initPercent", "data_type": "numeric"},
-    {"field_name": "initializing", "alias": "initializing", "data_type": "boolean"},
-    {"field_name": "kerneldebuglevel", "alias": "kernelDebugLevel", "data_type": "numeric"},
-    {"field_name": "lastpolldate", "alias": "lastPollDate", "data_type": "string"},
-    {"field_name": "lastregisterdate", "alias": "lastRegisterDate", "data_type": "string"},
-    {"field_name": "localapproval", "alias": "localApproval", "data_type": "boolean"},
-    {"field_name": "machinemodel", "alias": "machineModel", "data_type": "string"},
-    {"field_name": "memorysize", "alias": "memorySize", "data_type": "numeric"},
-    {"field_name": "osshortname", "alias": "osShortName", "data_type": "string"},
-    {"field_name": "platformid", "alias": "platformId", "data_type": "numeric"},
-    {"field_name": "policyid", "alias": "policyId", "data_type": "numeric"},
-    {"field_name": "policyname", "alias": "policyName", "data_type": "string"},
-    {"field_name": "policystatus", "alias": "policyStatus", "data_type": "string"},
-    {"field_name": "policystatusdetails", "alias": "policyStatusDetails", "data_type": "string"},
-    {"field_name": "previouspolicyid", "alias": "previousPolicyId", "data_type": "numeric"},
-    {"field_name": "prioritized", "alias": "prioritized", "data_type": "boolean"},
-    {"field_name": "processorcount", "alias": "processorCount", "data_type": "numeric"},
-    {"field_name": "processormodel", "alias": "processorModel", "data_type": "string"},
-    {"field_name": "processorspeed", "alias": "processorSpeed", "data_type": "numeric"},
-    {"field_name": "refreshflags", "alias": "refreshFlags", "data_type": "numeric"},
-    {"field_name": "supportedkernel", "alias": "supportedKernel", "data_type": "boolean"},
-    {"field_name": "syncflags", "alias": "syncFlags", "data_type": "numeric"},
-    {"field_name": "syncpercent", "alias": "syncPercent", "data_type": "numeric"},
-    {"field_name": "systemmemorydumps", "alias": "systemMemoryDumps", "data_type": "numeric"},
-    {"field_name": "tamperprotectionactive", "alias": "tamperProtectionActive", "data_type": "boolean"},
-    {"field_name": "tdcount", "alias": "tdCount", "data_type": "numeric"},
-    {"field_name": "template", "alias": "template", "data_type": "boolean"},
-    {"field_name": "templateclonecleanupmode", "alias": "templateCloneCleanupMode", "data_type": "string"},
-    {"field_name": "templateclonecleanuptime", "alias": "templateCloneCleanupTime", "data_type": "numeric"},
-    {"field_name": "templateclonecleanuptimescale", "alias": "templateCloneCleanupTimeScale", "data_type": "numeric"},
-    {"field_name": "templatecomputerid", "alias": "templateComputerId", "data_type": "numeric"},
-    {"field_name": "templatedate", "alias": "templateDate", "data_type": "string"},
-    {"field_name": "templatetrackmodsonly", "alias": "templateTrackModsOnly", "data_type": "boolean"},
-    {"field_name": "uninstalled", "alias": "uninstalled", "data_type": "boolean"},
-    {"field_name": "upgradeerror", "alias": "upgradeError", "data_type": "string"},
-    {"field_name": "upgradeerrorcount", "alias": "upgradeErrorCount", "data_type": "numeric"},
-    {"field_name": "upgradeerrortime", "alias": "upgradeErrorTime", "data_type": "string"},
-    {"field_name": "upgradestatus", "alias": "upgradeStatus", "data_type": "string"},
-    {"field_name": "users", "alias": "users", "data_type": "string"},
-    {"field_name": "virtualplatform", "alias": "virtualPlatform", "data_type": "string"},
-    {"field_name": "virtualized", "alias": "virtualized", "data_type": "string"},
-]
-SUMMARY_FIELDS = [
-    {
-        "field_name": "sdk_status_column",
-        "alias": "sdk_status_column",
-        "data_type": "string",
-        "column_name": "Status",
-        "example_values": ["success", "failed"],
-    },
-    {"field_name": "total_endpoints", "alias": "total_endpoints", "data_type": "numeric"},
-]
 
-Params = make_params_model("GetSystemInfoParams", PARAM_FIELDS)
-Output = make_output_model("GetSystemInfoOutput", OUTPUT_FIELDS)
-Summary = make_output_model("GetSystemInfoSummary", SUMMARY_FIELDS)
+class GetSystemInfoParams(Params):
+    ip_hostname: str | None = Param(
+        description="Hostname/IP address to get info of", required=False, primary=True, cef_types=["ip", "host name"]
+    )
+    id: int | None = Param(description="Computer id", required=False, primary=True, cef_types=["carbon black computer id"])
+
+
+class GetSystemInfoOutput(PermissiveActionOutput):
+    id: int | None = OutputField(cef_types=["carbon black computer id"], column_name="ID")
+    name: str | None = OutputField(column_name="Name")
+    ipaddress: str | None = OutputField(alias="ipAddress", cef_types=["ip"], column_name="IP Address")
+    macaddress: str | None = OutputField(alias="macAddress", column_name="MAC Address")
+    isactive: bool | None = OutputField(alias="isActive", column_name="Is Active")
+    osname: str | None = OutputField(alias="osName", column_name="OS Name")
+    clipassword: str | None = OutputField(alias="CLIPassword")
+    scepstatus: int | None = OutputField(alias="SCEPStatus")
+    activedebugflags: int | None = OutputField(alias="activeDebugFlags")
+    activedebuglevel: int | None = OutputField(alias="activeDebugLevel")
+    activekerneldebuglevel: int | None = OutputField(alias="activeKernelDebugLevel")
+    agentcachesize: int | None = OutputField(alias="agentCacheSize")
+    agentmemorydumps: int | None = OutputField(alias="agentMemoryDumps")
+    agentqueuesize: int | None = OutputField(alias="agentQueueSize")
+    agentversion: str | None = OutputField(alias="agentVersion")
+    automaticpolicy: bool | None = OutputField(alias="automaticPolicy")
+    cbsensorflags: int | None = OutputField(alias="cbSensorFlags")
+    cbsensorid: int | None = OutputField(alias="cbSensorId")
+    cbsensorversion: str | None = OutputField(alias="cbSensorVersion", example_values=["5.1.1.60603"])
+    ccflags: int | None = OutputField(alias="ccFlags")
+    cclevel: int | None = OutputField(alias="ccLevel")
+    clversion: int | None = OutputField(alias="clVersion")
+    computertag: str | None = OutputField(alias="computerTag")
+    connected: bool | None = None
+    datecreated: str | None = OutputField(alias="dateCreated")
+    daysoffline: int | None = OutputField(alias="daysOffline")
+    debugduration: int | None = OutputField(alias="debugDuration")
+    debugflags: int | None = OutputField(alias="debugFlags")
+    debuglevel: int | None = OutputField(alias="debugLevel")
+    deleted: bool | None = None
+    description: str | None = None
+    disconnectedenforcementlevel: int | None = OutputField(alias="disconnectedEnforcementLevel")
+    enforcementlevel: int | None = OutputField(alias="enforcementLevel")
+    forceupgrade: bool | None = OutputField(alias="forceUpgrade")
+    hasduplicates: bool | None = OutputField(alias="hasDuplicates")
+    hashealthcheckerrors: bool | None = OutputField(alias="hasHealthCheckErrors")
+    initpercent: int | None = OutputField(alias="initPercent")
+    initializing: bool | None = None
+    kerneldebuglevel: int | None = OutputField(alias="kernelDebugLevel")
+    lastpolldate: str | None = OutputField(alias="lastPollDate")
+    lastregisterdate: str | None = OutputField(alias="lastRegisterDate")
+    localapproval: bool | None = OutputField(alias="localApproval")
+    machinemodel: str | None = OutputField(alias="machineModel")
+    memorysize: int | None = OutputField(alias="memorySize")
+    osshortname: str | None = OutputField(alias="osShortName")
+    platformid: int | None = OutputField(alias="platformId")
+    policyid: int | None = OutputField(alias="policyId")
+    policyname: str | None = OutputField(alias="policyName")
+    policystatus: str | None = OutputField(alias="policyStatus")
+    policystatusdetails: str | None = OutputField(alias="policyStatusDetails")
+    previouspolicyid: int | None = OutputField(alias="previousPolicyId")
+    prioritized: bool | None = None
+    processorcount: int | None = OutputField(alias="processorCount")
+    processormodel: str | None = OutputField(alias="processorModel")
+    processorspeed: int | None = OutputField(alias="processorSpeed")
+    refreshflags: int | None = OutputField(alias="refreshFlags")
+    supportedkernel: bool | None = OutputField(alias="supportedKernel")
+    syncflags: int | None = OutputField(alias="syncFlags")
+    syncpercent: int | None = OutputField(alias="syncPercent")
+    systemmemorydumps: int | None = OutputField(alias="systemMemoryDumps")
+    tamperprotectionactive: bool | None = OutputField(alias="tamperProtectionActive")
+    tdcount: int | None = OutputField(alias="tdCount")
+    template: bool | None = None
+    templateclonecleanupmode: str | None = OutputField(alias="templateCloneCleanupMode")
+    templateclonecleanuptime: int | None = OutputField(alias="templateCloneCleanupTime")
+    templateclonecleanuptimescale: int | None = OutputField(alias="templateCloneCleanupTimeScale")
+    templatecomputerid: int | None = OutputField(alias="templateComputerId")
+    templatedate: str | None = OutputField(alias="templateDate")
+    templatetrackmodsonly: bool | None = OutputField(alias="templateTrackModsOnly")
+    uninstalled: bool | None = None
+    upgradeerror: str | None = OutputField(alias="upgradeError")
+    upgradeerrorcount: int | None = OutputField(alias="upgradeErrorCount")
+    upgradeerrortime: str | None = OutputField(alias="upgradeErrorTime")
+    upgradestatus: str | None = OutputField(alias="upgradeStatus")
+    users: str | None = None
+    virtualplatform: str | None = OutputField(alias="virtualPlatform")
+    virtualized: str | None = None
+
+
+class GetSystemInfoSummary(PermissiveActionOutput):
+    sdk_status_column: str | None = OutputField(example_values=["success", "failed"], column_name="Status")
+    total_endpoints: int | None = None
 
 
 @app.action(
@@ -141,11 +121,29 @@ Summary = make_output_model("GetSystemInfoSummary", SUMMARY_FIELDS)
     verbose="This action requires the following permission: <ul><li>View computers</li></ul>",
     action_type="investigate",
     read_only=True,
-    params_class=Params,
-    output_class=Output,
-    summary_type=Summary,
+    params_class=GetSystemInfoParams,
+    output_class=GetSystemInfoOutput,
+    summary_type=GetSystemInfoSummary,
     render_as="table",
 )
-def get_system_info(params: Params, soar: SOARClient, asset: Asset) -> list[Output]:
+@preserve_action_failure(status_summary=True)
+def get_system_info(params: GetSystemInfoParams, soar: SOARClient, asset: Asset) -> list[GetSystemInfoOutput]:
     """Get information about an endpoint"""
-    return execute_action("get_system_info", params, soar, asset, Output, Summary)
+    ip_hostname = params.ip_hostname
+    computer_id = params.id
+    if not computer_id and not ip_hostname:
+        raise ActionFailure("Neither ip_hostname nor id specified. Please specify at-least one of them")
+    query = None
+    endpoint = COMPUTER_OBJECT_ENDPOINT
+    if computer_id:
+        endpoint += f"/{computer_id}"
+    else:
+        try:
+            ipaddress.ip_address(ip_hostname)
+            query = {"q": f"ipAddress:*{ip_hostname}*"}
+        except ValueError:
+            query = {"q": f"name:*{ip_hostname}*"}
+    records = response_rows(make_request(asset, endpoint, params=query))
+    soar.set_message(f"Total endpoints: {len(records)}")
+    soar.set_summary(GetSystemInfoSummary(sdk_status_column="success", total_endpoints=len(records)))
+    return [GetSystemInfoOutput(**record) for record in records]

@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from soar_sdk.abstract import SOARClient
 from soar_sdk.app import App
 from soar_sdk.asset import AssetField, BaseAsset, FieldCategory
 
@@ -36,17 +35,6 @@ app = App(
     asset_cls=Asset,
 )
 
-
-@app.test_connectivity()
-def test_connectivity(soar: SOARClient, asset: Asset) -> None:
-    """Validate the API token by querying the file catalog."""
-    from .helper import make_request
-
-    make_request(asset, "/filecatalog", params={"limit": -1})
-
-
-test_connectivity.meta.description = "Validate the API Token by attempting to connect to the Device URL. This action runs a quick query on the device to check the connection and token"
-test_connectivity.meta.verbose = "This action requires the following permission: <ul><li>View files</li></ul>"
 
 from . import actions  # noqa: E402, F401
 
