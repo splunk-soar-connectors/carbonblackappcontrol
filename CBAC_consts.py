@@ -46,15 +46,25 @@ CBAPPCONTROL_FILE_STATE_BANNED = "3"
 CBAPPCONTROL_LOCAL_STATE_UNAPPROVED = "1"
 CBAPPCONTROL_LOCAL_STATE_APPROVED = "2"
 
-CBAPPCONTROL_UNBLOCK_STATE_MAP = {"approved": CBAPPCONTROL_FILE_STATE_APPROVED, "unapproved": CBAPPCONTROL_FILE_STATE_UNAPPROVED}
-CBAPPCONTROL_UNBLOCK_LOCAL_STATE_MAP = {"approved": CBAPPCONTROL_LOCAL_STATE_APPROVED, "unapproved": CBAPPCONTROL_LOCAL_STATE_UNAPPROVED}
+CBAPPCONTROL_UNBLOCK_STATE_MAP = {
+    "approved": CBAPPCONTROL_FILE_STATE_APPROVED,
+    "unapproved": CBAPPCONTROL_FILE_STATE_UNAPPROVED,
+}
+CBAPPCONTROL_UNBLOCK_LOCAL_STATE_MAP = {
+    "approved": CBAPPCONTROL_LOCAL_STATE_APPROVED,
+    "unapproved": CBAPPCONTROL_LOCAL_STATE_UNAPPROVED,
+}
 CBAPPCONTROL_DEFAULT_UNBLOCK_STATE = "unapproved"
 CBAPPCONTROL_ADDED_BY_PHANTOM = "Added by Phantom Installation ID: {0}"
 
 CBAPPCONTROL_INVALID_INT = "Please provide a valid integer value in the {param}"
-CBAPPCONTROL_ERROR_NEGATIVE_INT_PARAM = "Please provide a valid non-negative integer value in the {param}"
+CBAPPCONTROL_ERROR_NEGATIVE_INT_PARAM = (
+    "Please provide a valid non-negative integer value in the {param}"
+)
 CBAPPCONTROL_ERROR_INVALID_PARAM = "Please provide a non-zero positive integer in the {param}"
 
-ERROR_MESSAGE_UNAVAILABLE = "Error message unavailable. Please check the asset configuration and|or action parameters"
+ERROR_MESSAGE_UNAVAILABLE = (
+    "Error message unavailable. Please check the asset configuration and|or action parameters"
+)
 
 CBAPPCONTROL_DEFAULT_TIMEOUT = 60

@@ -48,9 +48,24 @@ class Bit9Connector(BaseConnector):
     ACTION_ID_LIST_POLICIES = "list_policies"
 
     # This could be a list, but easier to read as a dictionary
-    UPLOAD_STATUS_DESCS = {"0": "Queued", "1": "Initiated", "2": "Uploading", "3": "Completed", "4": "Error", "5": "Cancelled", "6": "Deleted"}
+    UPLOAD_STATUS_DESCS = {
+        "0": "Queued",
+        "1": "Initiated",
+        "2": "Uploading",
+        "3": "Completed",
+        "4": "Error",
+        "5": "Cancelled",
+        "6": "Deleted",
+    }
 
-    ANALYSIS_STATUS_DESCS = {"0": "Scheduled", "1": "Submitted", "2": "Processed", "3": "Analyzed", "4": "Error", "5": "Cancelled"}
+    ANALYSIS_STATUS_DESCS = {
+        "0": "Scheduled",
+        "1": "Submitted",
+        "2": "Processed",
+        "3": "Analyzed",
+        "4": "Error",
+        "5": "Cancelled",
+    }
 
     def __init__(self):
         # Call the BaseConnectors init first
@@ -63,8 +78,13 @@ class Bit9Connector(BaseConnector):
     def initialize(self):
         config = self.get_config()
 
-        self._headers = {"X-Auth-Token": config[CBAPPCONTROL_JSON_API_TOKEN], "Content-Type": "application/json"}
-        self._base_url = "{}{}".format(config[CBAPPCONTROL_JSON_BASE_URL].rstrip("/"), CBAPPCONTROL_API_URI)
+        self._headers = {
+            "X-Auth-Token": config[CBAPPCONTROL_JSON_API_TOKEN],
+            "Content-Type": "application/json",
+        }
+        self._base_url = "{}{}".format(
+            config[CBAPPCONTROL_JSON_BASE_URL].rstrip("/"), CBAPPCONTROL_API_URI
+        )
         self._comment = CBAPPCONTROL_ADDED_BY_PHANTOM
 
         return phantom.APP_SUCCESS
@@ -73,18 +93,26 @@ class Bit9Connector(BaseConnector):
         if parameter is not None:
             try:
                 if not float(parameter).is_integer():
-                    return action_result.set_status(phantom.APP_ERROR, CBAPPCONTROL_INVALID_INT.format(param=key)), None
+                    return action_result.set_status(
+                        phantom.APP_ERROR, CBAPPCONTROL_INVALID_INT.format(param=key)
+                    ), None
 
                 parameter = int(parameter)
             except Exception:
-                return action_result.set_status(phantom.APP_ERROR, CBAPPCONTROL_INVALID_INT.format(param=key)), None
+                return action_result.set_status(
+                    phantom.APP_ERROR, CBAPPCONTROL_INVALID_INT.format(param=key)
+                ), None
 
             if key == "Limit" and parameter == -1:
                 return phantom.APP_SUCCESS, parameter
             if parameter < 0:
-                return action_result.set_status(phantom.APP_ERROR, CBAPPCONTROL_ERROR_NEGATIVE_INT_PARAM.format(param=key)), None
+                return action_result.set_status(
+                    phantom.APP_ERROR, CBAPPCONTROL_ERROR_NEGATIVE_INT_PARAM.format(param=key)
+                ), None
             if not allow_zero and parameter == 0:
-                return action_result.set_status(phantom.APP_ERROR, CBAPPCONTROL_ERROR_INVALID_PARAM.format(param=key)), None
+                return action_result.set_status(
+                    phantom.APP_ERROR, CBAPPCONTROL_ERROR_INVALID_PARAM.format(param=key)
+                ), None
 
         return phantom.APP_SUCCESS, parameter
 
@@ -117,7 +145,9 @@ class Bit9Connector(BaseConnector):
 
         return error_text
 
-    def _make_rest_call(self, endpoint, action_result, headers=None, params=None, data=None, method="get"):
+    def _make_rest_call(
+        self, endpoint, action_result, headers=None, params=None, data=None, method="get"
+    ):
         """Function that makes the REST call to the device, generic function that can be called from various action handlers"""
         if headers is None:
             headers = {}
@@ -140,21 +170,30 @@ class Bit9Connector(BaseConnector):
 
         # handle the error in case the caller specified a non-existent method
         if not request_func:
-            action_result.set_status(phantom.APP_ERROR, CBAPPCONTROL_ERROR_API_UNSUPPORTED_METHOD, method=method)
+            action_result.set_status(
+                phantom.APP_ERROR, CBAPPCONTROL_ERROR_API_UNSUPPORTED_METHOD, method=method
+            )
 
         # Make the call
         try:
             r = request_func(
-                self._base_url + endpoint,  # The url is made up of the base_url, the api url and the endpoint
-                data=json.dumps(data) if data else None,  # the data converted to json string if present
+                self._base_url
+                + endpoint,  # The url is made up of the base_url, the api url and the endpoint
+                data=json.dumps(data)
+                if data
+                else None,  # the data converted to json string if present
                 headers=headers,  # The headers to send in the HTTP call
-                verify=config.get(phantom.APP_JSON_VERIFY, False),  # should cert verification be carried out?
+                verify=config.get(
+                    phantom.APP_JSON_VERIFY, False
+                ),  # should cert verification be carried out?
                 params=params,
                 timeout=CBAPPCONTROL_DEFAULT_TIMEOUT,
             )  # uri parameters if any
         except Exception as e:
             return action_result.set_status(
-                phantom.APP_ERROR, CBAPPCONTROL_ERROR_SERVER_CONNECTION, self._get_error_message_from_exception(e)
+                phantom.APP_ERROR,
+                CBAPPCONTROL_ERROR_SERVER_CONNECTION,
+                self._get_error_message_from_exception(e),
             ), resp_json
 
         content_type = r.headers.get("content-type")
@@ -167,7 +206,9 @@ class Bit9Connector(BaseConnector):
             except Exception as e:
                 # r.text is guaranteed to be NON None, it will be empty, but not None
                 message_string = CBAPPCONTROL_ERROR_JSON_PARSE.format(raw_text=r.text)
-                return action_result.set_status(phantom.APP_ERROR, message_string, self._get_error_message_from_exception(e)), resp_json
+                return action_result.set_status(
+                    phantom.APP_ERROR, message_string, self._get_error_message_from_exception(e)
+                ), resp_json
 
         # Handle any special HTTP error codes here, many devices return an HTTP error code like 204.
         # The requests module treats these as error,
@@ -198,7 +239,8 @@ class Bit9Connector(BaseConnector):
             details += "Please verify the user has been configured with the required permissions as mentioned in the action documentation."
 
         return action_result.set_status(
-            phantom.APP_ERROR, CBAPPCONTROL_ERROR_FROM_SERVER.format(status=r.status_code, detail=details)
+            phantom.APP_ERROR,
+            CBAPPCONTROL_ERROR_FROM_SERVER.format(status=r.status_code, detail=details),
         ), resp_json
 
     def _test_connectivity(self, param):
@@ -209,7 +251,9 @@ class Bit9Connector(BaseConnector):
 
         params = {"limit": -1}
 
-        ret_val, resp_json = self._make_rest_call(FILE_CATALOG_ENDPOINT, action_result, params=params)
+        ret_val, resp_json = self._make_rest_call(
+            FILE_CATALOG_ENDPOINT, action_result, params=params
+        )
 
         if phantom.is_fail(ret_val):
             self.save_progress("Test Connectivity Failed")
@@ -240,7 +284,9 @@ class Bit9Connector(BaseConnector):
 
         params = {"q": query}
 
-        ret_val, resp_json = self._make_rest_call(FILE_CATALOG_ENDPOINT, action_result, params=params)
+        ret_val, resp_json = self._make_rest_call(
+            FILE_CATALOG_ENDPOINT, action_result, params=params
+        )
 
         if not ret_val:
             return action_result.get_status(), None
@@ -264,27 +310,37 @@ class Bit9Connector(BaseConnector):
             return action_result.get_status()
 
         if not rules:
-            return action_result.set_status(phantom.APP_ERROR, "No matching rules for the hash were found.")
+            return action_result.set_status(
+                phantom.APP_ERROR, "No matching rules for the hash were found."
+            )
 
         if len(rules) > 1:
-            return action_result.set_status(phantom.APP_ERROR, "More than one rule matched for the hash. This is treated as an Error.")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "More than one rule matched for the hash. This is treated as an Error.",
+            )
 
         file_rule = rules[0]
 
         description = file_rule.get("description")
 
         if not description:
-            return action_result.set_status(phantom.APP_ERROR, "Did not find a rule with Phantom tagged description to unblock")
+            return action_result.set_status(
+                phantom.APP_ERROR, "Did not find a rule with Phantom tagged description to unblock"
+            )
 
         if self._comment.lower() not in description.lower():
             return action_result.set_status(
-                phantom.APP_ERROR, "The rule for the given hash was not created by Phantom, cannot unblock the hash."
+                phantom.APP_ERROR,
+                "The rule for the given hash was not created by Phantom, cannot unblock the hash.",
             )
 
         # check if the state of the file is what we wanted
         file_state = file_rule.get("fileState", CBAPPCONTROL_FILE_STATE_BANNED)
 
-        unblock_state = CBAPPCONTROL_UNBLOCK_STATE_MAP[param.get(CBAPPCONTROL_JSON_UNBLOCK_STATE, CBAPPCONTROL_DEFAULT_UNBLOCK_STATE)]
+        unblock_state = CBAPPCONTROL_UNBLOCK_STATE_MAP[
+            param.get(CBAPPCONTROL_JSON_UNBLOCK_STATE, CBAPPCONTROL_DEFAULT_UNBLOCK_STATE)
+        ]
 
         if str(file_state) == unblock_state:
             action_result.add_data(file_rule)
@@ -304,7 +360,9 @@ class Bit9Connector(BaseConnector):
 
         file_rule["fileState"] = unblock_state
 
-        ret_val, resp_json = self._make_rest_call(FILE_RULE_ENDPOINT, action_result, data=file_rule, method="post")
+        ret_val, resp_json = self._make_rest_call(
+            FILE_RULE_ENDPOINT, action_result, data=file_rule, method="post"
+        )
 
         if phantom.is_fail(ret_val):
             return action_result.get_status()
@@ -375,7 +433,10 @@ class Bit9Connector(BaseConnector):
             return action_result.get_status()
 
         if len(rules) > 1:
-            return action_result.set_status(phantom.APP_ERROR, "More than one rule matched for the hash. This is treated as an Error.")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "More than one rule matched for the hash. This is treated as an Error.",
+            )
 
         file_rule = {}
 
@@ -410,7 +471,9 @@ class Bit9Connector(BaseConnector):
 
         file_rule["fileState"] = CBAPPCONTROL_FILE_STATE_BANNED
 
-        ret_val, resp_json = self._make_rest_call(FILE_RULE_ENDPOINT, action_result, data=file_rule, method="post")
+        ret_val, resp_json = self._make_rest_call(
+            FILE_RULE_ENDPOINT, action_result, data=file_rule, method="post"
+        )
 
         if phantom.is_fail(ret_val):
             return action_result.get_status()
@@ -436,7 +499,10 @@ class Bit9Connector(BaseConnector):
 
         if not catalog:
             # No catalog, so no more rule finding catalog
-            return action_result.set_status(phantom.APP_SUCCESS, "File not present in the catalog. Possibly not present in Enterprise.")
+            return action_result.set_status(
+                phantom.APP_SUCCESS,
+                "File not present in the catalog. Possibly not present in Enterprise.",
+            )
         self.debug_print("Getting Catalog id")
         catalog_id = catalog.get("id")
 
@@ -459,7 +525,10 @@ class Bit9Connector(BaseConnector):
         if (not comp_id) and (not ip_hostname):
             self.debug_print("Required details are not provided.")
             return action_result.set_status(
-                phantom.APP_ERROR, "Neither {} nor {} specified. Please specify at-least one of them".format("ip_hostname", "id")
+                phantom.APP_ERROR,
+                "Neither {} nor {} specified. Please specify at-least one of them".format(
+                    "ip_hostname", "id"
+                ),
             )
 
         endpoint = "/computer"
@@ -493,7 +562,9 @@ class Bit9Connector(BaseConnector):
     def _upload_file(self, param):
         action_result = self.add_action_result(ActionResult(param))
 
-        ret_val, comp_id = self._validate_integer(action_result, param["computer_id"], "Computer ID", True)
+        ret_val, comp_id = self._validate_integer(
+            action_result, param["computer_id"], "Computer ID", True
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
@@ -502,7 +573,11 @@ class Bit9Connector(BaseConnector):
             return action_result.get_status()
 
         endpoint = FILE_UPLOAD_ENDPOINT
-        data = {"computerId": comp_id, "fileCatalogId": file_id, "priority": param.get("priority", "0")}
+        data = {
+            "computerId": comp_id,
+            "fileCatalogId": file_id,
+            "priority": param.get("priority", "0"),
+        }
 
         ret_val, resp_json = self._make_rest_call(endpoint, action_result, data=data, method="post")
 
@@ -511,7 +586,9 @@ class Bit9Connector(BaseConnector):
             return action_result.get_status()
 
         if resp_json is None:
-            return action_result.set_status(phantom.APP_ERROR, "File ID not found. Please provide a correct file ID")
+            return action_result.set_status(
+                phantom.APP_ERROR, "File ID not found. Please provide a correct file ID"
+            )
 
         action_result.add_data(resp_json)
         self.debug_print("Getting file upload status")
@@ -522,13 +599,20 @@ class Bit9Connector(BaseConnector):
             try:
                 summary["upload_status_desc"] = self.UPLOAD_STATUS_DESCS[str(upload_status)]
             except Exception as ex:
-                return action_result.set_status(phantom.APP_ERROR, f"Error occurred :{self._get_error_message_from_exception(ex)}")
+                return action_result.set_status(
+                    phantom.APP_ERROR,
+                    f"Error occurred :{self._get_error_message_from_exception(ex)}",
+                )
 
-        return action_result.set_status(phantom.APP_SUCCESS, "File status is changed to upload state successfully")
+        return action_result.set_status(
+            phantom.APP_SUCCESS, "File status is changed to upload state successfully"
+        )
 
     def _list_files(self, param):
         action_result = self.add_action_result(ActionResult(param))
-        ret_val, limit = self._validate_integer(action_result, param.get("limit", 100), "Limit", False)
+        ret_val, limit = self._validate_integer(
+            action_result, param.get("limit", 100), "Limit", False
+        )
         if phantom.is_fail(ret_val):
             self.debug_print("Invalid Integer taken")
             return action_result.get_status()
@@ -551,7 +635,9 @@ class Bit9Connector(BaseConnector):
 
         num_files = len(resp_json)
         action_result.update_summary({"num_files": num_files})
-        return action_result.set_status(phantom.APP_SUCCESS, CBAPPCONTROL_LIST_FILES_SUCC.format(num_files))
+        return action_result.set_status(
+            phantom.APP_SUCCESS, CBAPPCONTROL_LIST_FILES_SUCC.format(num_files)
+        )
 
     def _get_file(self, param):
         """
@@ -591,19 +677,25 @@ class Bit9Connector(BaseConnector):
         with open(file_loc, "w") as file:
             file.write(resp.text)
 
-        success, message, vault_id = phantomrules.vault_add(container=self.get_container_id(), file_location=file_loc, file_name=filename)
+        success, message, vault_id = phantomrules.vault_add(
+            container=self.get_container_id(), file_location=file_loc, file_name=filename
+        )
         if success:
             vault_details = {phantom.APP_JSON_VAULT_ID: vault_id, "file_name": filename}
             action_result.add_data(vault_details)
             action_result.update_summary({"vault_id": vault_id})
-            return action_result.set_status(phantom.APP_SUCCESS, CBAPPCONTROL_GET_FILE_SUCC.format(vault_id))
+            return action_result.set_status(
+                phantom.APP_SUCCESS, CBAPPCONTROL_GET_FILE_SUCC.format(vault_id)
+            )
 
         return action_result.set_status(phantom.APP_ERROR, f"Error adding file to vault: {message}")
 
     def _analyze_file(self, param):
         action_result = self.add_action_result(ActionResult(param))
 
-        ret_val, comp_id = self._validate_integer(action_result, param["computer_id"], "Computer ID", False)
+        ret_val, comp_id = self._validate_integer(
+            action_result, param["computer_id"], "Computer ID", False
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
@@ -611,7 +703,9 @@ class Bit9Connector(BaseConnector):
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
-        ret_val, connector_id = self._validate_integer(action_result, param["connector_id"], "Connector ID", False)
+        ret_val, connector_id = self._validate_integer(
+            action_result, param["connector_id"], "Connector ID", False
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
@@ -633,7 +727,9 @@ class Bit9Connector(BaseConnector):
             return action_result.get_status()
 
         if resp_json is None:
-            return action_result.set_status(phantom.APP_ERROR, "File ID not found. Please provide a correct file ID")
+            return action_result.set_status(
+                phantom.APP_ERROR, "File ID not found. Please provide a correct file ID"
+            )
 
         self.debug_print("Getting filestatus")
         analysis_status = resp_json.get("analysisStatus")
@@ -649,7 +745,9 @@ class Bit9Connector(BaseConnector):
             try:
                 summary["analysis_status_desc"] = self.ANALYSIS_STATUS_DESCS[str(analysis_status)]
             except Exception as ex:
-                action_result.set_status(phantom.APP_ERROR, f"Error: {self._get_error_message_from_exception(ex)}")
+                action_result.set_status(
+                    phantom.APP_ERROR, f"Error: {self._get_error_message_from_exception(ex)}"
+                )
 
         return action_result.set_status(phantom.APP_SUCCESS)
 
@@ -658,17 +756,23 @@ class Bit9Connector(BaseConnector):
 
         self.save_progress("Validating given parameters")
 
-        ret_val, catalog_id = self._validate_integer(action_result, param["filecatalog_id"], "FileCatalog ID", False)
+        ret_val, catalog_id = self._validate_integer(
+            action_result, param["filecatalog_id"], "FileCatalog ID", False
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
-        ret_val, computer_id = self._validate_integer(action_result, param["computer_id"], "Computer ID", False)
+        ret_val, computer_id = self._validate_integer(
+            action_result, param["computer_id"], "Computer ID", False
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
         params = {"q": [f"computerId:{computer_id}", f"fileCatalogId:{catalog_id}"]}
 
-        ret_val, resp_json = self._make_rest_call(FILE_INSTANCE_ENDPOINT, action_result, params=params)
+        ret_val, resp_json = self._make_rest_call(
+            FILE_INSTANCE_ENDPOINT, action_result, params=params
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
@@ -682,7 +786,9 @@ class Bit9Connector(BaseConnector):
     def _update_fileinstance(self, param):
         action_result = self.add_action_result(ActionResult(param))
 
-        ret_val, instance_id = self._validate_integer(action_result, param["instance_id"], "FileInstance ID", False)
+        ret_val, instance_id = self._validate_integer(
+            action_result, param["instance_id"], "FileInstance ID", False
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
@@ -698,10 +804,15 @@ class Bit9Connector(BaseConnector):
             return action_result.get_status()
 
         if not resp_json:
-            return action_result.set_status(phantom.APP_ERROR, "No matching instance for the ID were found")
+            return action_result.set_status(
+                phantom.APP_ERROR, "No matching instance for the ID were found"
+            )
 
         if isinstance(resp_json, list) and len(resp_json) > 1:
-            return action_result.set_status(phantom.APP_ERROR, "More than one file instance matched for the id. This is treated as an error")
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                "More than one file instance matched for the id. This is treated as an error",
+            )
 
         self.save_progress(f"Got File  Instance for ID '{instance_id}'")
         instance = resp_json
@@ -713,13 +824,17 @@ class Bit9Connector(BaseConnector):
 
         if str(local_state) == unblock_state:
             action_result.add_data(instance)
-            return action_result.set_status(phantom.APP_SUCCESS, "Local state of file instance same as required")
+            return action_result.set_status(
+                phantom.APP_SUCCESS, "Local state of file instance same as required"
+            )
 
         self.save_progress(f"Setting new state '{unblock_state}'")
 
         instance["localState"] = unblock_state
 
-        ret_val, resp_json = self._make_rest_call(endpoint, action_result, data=instance, method="put")
+        ret_val, resp_json = self._make_rest_call(
+            endpoint, action_result, data=instance, method="put"
+        )
 
         if phantom.is_fail(ret_val):
             return action_result.get_status()
@@ -727,12 +842,16 @@ class Bit9Connector(BaseConnector):
         if resp_json:
             action_result.add_data(resp_json)
 
-        return action_result.set_status(phantom.APP_SUCCESS, "Local state of file instance updated successfully")
+        return action_result.set_status(
+            phantom.APP_SUCCESS, "Local state of file instance updated successfully"
+        )
 
     def _update_computer(self, param):
         action_result = self.add_action_result(ActionResult(param))
         self.debug_print("validate computer id")
-        ret_val, computer_id = self._validate_integer(action_result, param["computer_id"], "Computer ID", False)
+        ret_val, computer_id = self._validate_integer(
+            action_result, param["computer_id"], "Computer ID", False
+        )
         if phantom.is_fail(ret_val):
             return action_result.get_status()
 
@@ -744,7 +863,9 @@ class Bit9Connector(BaseConnector):
 
         if phantom.is_fail(ret_val):
             self.save_progress(f"Computer with given id {computer_id} not available")
-            return action_result.set_status(phantom.APP_ERROR, f"Unable to find computer object with id {computer_id}")
+            return action_result.set_status(
+                phantom.APP_ERROR, f"Unable to find computer object with id {computer_id}"
+            )
 
         self.save_progress("changing computer object")
         resp_json["prioritized"] = param.get("prioritized", resp_json.get("prioritized", False))
@@ -760,17 +881,25 @@ class Bit9Connector(BaseConnector):
 
         if phantom.is_fail(ret_val):
             self.save_progress(f"Policy with given id {policy_id} not available")
-            return action_result.set_status(phantom.APP_ERROR, f"Unable to find policy object with id {policy_id}")
+            return action_result.set_status(
+                phantom.APP_ERROR, f"Unable to find policy object with id {policy_id}"
+            )
 
         if param.get("policy_id"):
             if resp_json["automaticPolicy"]:
                 return action_result.set_status(
-                    phantom.APP_ERROR, f"Can't update policy on computer {computer_id} if automaticPolicy set to True"
+                    phantom.APP_ERROR,
+                    f"Can't update policy on computer {computer_id} if automaticPolicy set to True",
                 )
             elif resp_json["localApproval"]:
-                return action_result.set_status(phantom.APP_ERROR, f"Can't update policy on computer {computer_id} if localApproval set to True")
+                return action_result.set_status(
+                    phantom.APP_ERROR,
+                    f"Can't update policy on computer {computer_id} if localApproval set to True",
+                )
 
-        ret_val, resp_json = self._make_rest_call(endpoint, action_result, data=resp_json, method="put")
+        ret_val, resp_json = self._make_rest_call(
+            endpoint, action_result, data=resp_json, method="put"
+        )
 
         if phantom.is_fail(ret_val):
             return action_result.get_status()
@@ -788,7 +917,9 @@ class Bit9Connector(BaseConnector):
             self.debug_print("Invalid limit integer taken")
             return action_result.get_status()
 
-        ret_val, offset = self._validate_integer(action_result, param.get("offset", 0), "Offset", True)
+        ret_val, offset = self._validate_integer(
+            action_result, param.get("offset", 0), "Offset", True
+        )
         if phantom.is_fail(ret_val):
             self.debug_print("Invalid offset integer taken")
             return action_result.get_status()
@@ -811,7 +942,9 @@ class Bit9Connector(BaseConnector):
         [action_result.add_data(instance) for instance in resp_json]
         num_policies = len(resp_json)
         action_result.update_summary({"num_policies": num_policies})
-        return action_result.set_status(phantom.APP_SUCCESS, CBAPPCONTROL_LIST_POLICIES_SUCC.format(num_policies))
+        return action_result.set_status(
+            phantom.APP_SUCCESS, CBAPPCONTROL_LIST_POLICIES_SUCC.format(num_policies)
+        )
 
     def handle_action(self, param):
         """
@@ -876,7 +1009,9 @@ if __name__ == "__main__":
     argparser.add_argument("input_test_json", help="Input Test JSON file")
     argparser.add_argument("-u", "--username", help="username", required=False)
     argparser.add_argument("-p", "--password", help="password", required=False)
-    argparser.add_argument("-v", "--verify", action="store_true", help="verify", required=False, default=False)
+    argparser.add_argument(
+        "-v", "--verify", action="store_true", help="verify", required=False, default=False
+    )
 
     args = argparser.parse_args()
     session_id = None
@@ -908,7 +1043,13 @@ if __name__ == "__main__":
             headers["Referer"] = login_url
 
             print("Logging into Platform to get the session id")
-            r2 = requests.post(login_url, verify=verify, timeout=CBAPPCONTROL_DEFAULT_TIMEOUT, data=data, headers=headers)
+            r2 = requests.post(
+                login_url,
+                verify=verify,
+                timeout=CBAPPCONTROL_DEFAULT_TIMEOUT,
+                data=data,
+                headers=headers,
+            )
             session_id = r2.cookies["sessionid"]
         except Exception as e:
             print("Unable to get session id from the platfrom. Error: " + str(e))
