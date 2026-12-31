@@ -4,7 +4,7 @@ Publisher: Splunk <br>
 Connector Version: 3.1.4 <br>
 Product Vendor: Carbon Black <br>
 Product Name: Carbon Black App Control <br>
-Minimum Product Version: 6.1.0
+Minimum Product Version: 7.0.0
 
 This app supports various investigative and containment actions on Carbon Black App Control (formerly Bit9)
 
@@ -785,7 +785,7 @@ ______________________________________________________________________
 
 Auto-generated Splunk SOAR Connector documentation.
 
-Copyright 2025 Splunk Inc.
+Copyright 2026 Splunk Inc.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
