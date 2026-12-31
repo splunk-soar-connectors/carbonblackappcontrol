@@ -252,7 +252,7 @@ class Bit9Connector(BaseConnector):
 
         params = {"limit": -1}
 
-        ret_val, resp_json = self._make_rest_call(
+        ret_val, _resp_json = self._make_rest_call(
             consts.FILE_CATALOG_ENDPOINT, action_result, params=params
         )
 
