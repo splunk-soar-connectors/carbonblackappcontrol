@@ -1,7 +1,7 @@
 # Carbon Black App Control
 
 Publisher: Splunk <br>
-Connector Version: 3.1.4 <br>
+Connector Version: 3.1.5 <br>
 Product Vendor: Carbon Black <br>
 Product Name: Carbon Black App Control <br>
 Minimum Product Version: 7.0.0
