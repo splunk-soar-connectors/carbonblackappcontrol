@@ -1,4 +1,4 @@
-# File: CBAC_connector.py
+# This source file is CBAC_connector.py.
 # Copyright (c) 2016-2025 Splunk Inc.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -211,11 +211,8 @@ class Bit9Connector(BaseConnector):
                     phantom.APP_ERROR, message_string, self._get_error_message_from_exception(e)
                 ), resp_json
 
-        # Handle any special HTTP error codes here, many devices return an HTTP error code like 204.
-        # The requests module treats these as error,
-        # so handle them here before anything else, uncomment the following lines in such cases
-        # if (r.status_code == 201):
-        #     return (phantom.APP_SUCCESS, resp_json)
+        # Handle API-specific status codes here before generic response processing.
+        # For example, check whether an empty 204 response should be treated as success.
 
         if content_type and ("application/octet-stream" in content_type):
             resp_json = r
@@ -397,7 +394,6 @@ class Bit9Connector(BaseConnector):
 
         if resp_json:
             self.save_progress("Found rule configured for Hash")
-            # return it
             return phantom.APP_SUCCESS, resp_json
 
         # No rules for this hash, go the catalog way

@@ -1,4 +1,4 @@
-# File: CBAC_consts.py
+# This source file is CBAC_consts.py.
 # Copyright (c) 2016-2025 Splunk Inc.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
